@@ -174,7 +174,7 @@ export class Cast {
     }
 
     if (this.phase === 'drop') {
-      this.hook.y += DROP_SPEED * this.reel * dt;
+      this.hook.y = Math.min(this.maxY, this.hook.y + DROP_SPEED * this.reel * dt);
       this.deepest = Math.max(this.deepest, this.hook.y);
       for (const f of this.fish) {
         if (f.caught || f.calm > 0 || !this.hits(f, 0)) continue;
@@ -188,7 +188,7 @@ export class Cast {
           return;
         }
       }
-      if (this.hook.y >= this.maxY) { this.hook.y = this.maxY; this.turn('bottom'); }
+      if (this.hook.y >= this.maxY) this.turn('bottom');
     } else if (this.phase === 'turn') {
       this.turnT -= dt;
       if (this.turnT <= 0) this.phase = 'reel';

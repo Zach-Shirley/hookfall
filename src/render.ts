@@ -116,7 +116,7 @@ export class Renderer {
     const dark = darkAt(midM);
     if (dark > 0.01) {
       const hx = (hook.x + this.ox + sx), hy = hook.y - top + sy;
-      const r = opts.lantern > 0 ? opts.lantern : 70;
+      const r = opts.lantern > 0 ? opts.lantern : 95;
       const g = ctx.createRadialGradient(hx, hy, r * 0.35, hx, hy, r);
       g.addColorStop(0, 'rgba(2,2,10,0)');
       g.addColorStop(1, `rgba(2,2,10,${dark})`);
@@ -522,7 +522,7 @@ export class Renderer {
     const targets: { x: number; y: number; icon: string; color: string }[] = [];
     for (const c of cast.chests) if (!c.caught) targets.push({ x: c.x, y: c.y, icon: '◆', color: '#ffd166' });
     if (level >= 2) for (const f of cast.fish) if (!f.caught && f.sp.legendary) targets.push({ x: f.x, y: f.y, icon: '★', color: '#ff9aff' });
-    ctx.font = '800 12px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.font = '800 14px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center';
     for (const tg of targets) {
       if (tg.y > top + 30 && tg.y < bot - 30) continue;
       const above = tg.y <= top + 30;
@@ -530,14 +530,15 @@ export class Renderer {
       const y = above ? 64 : this.VH - 110;
       const d = Math.round(Math.abs(tg.y - cast.hook.y) / PPM);
       const pulse = 0.6 + 0.4 * Math.sin(this.t * 5);
-      ctx.fillStyle = rgba(tg.color, 0.18 * pulse); ctx.beginPath(); ctx.arc(x, y, 16, 0, TAU); ctx.fill();
+      ctx.fillStyle = rgba(tg.color, 0.28 * pulse); ctx.beginPath(); ctx.arc(x, y, 21, 0, TAU); ctx.fill();
+      ctx.strokeStyle = rgba(tg.color, 0.9); ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = tg.color;
       ctx.beginPath();
-      if (above) { ctx.moveTo(x, y - 14); ctx.lineTo(x - 6, y - 7); ctx.lineTo(x + 6, y - 7); }
-      else { ctx.moveTo(x, y + 14); ctx.lineTo(x - 6, y + 7); ctx.lineTo(x + 6, y + 7); }
+      if (above) { ctx.moveTo(x, y - 32); ctx.lineTo(x - 9, y - 22); ctx.lineTo(x + 9, y - 22); }
+      else { ctx.moveTo(x, y + 32); ctx.lineTo(x - 9, y + 22); ctx.lineTo(x + 9, y + 22); }
       ctx.fill();
-      ctx.fillText(tg.icon, x, y + 4);
-      ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillText(`${d}m`, x, above ? y + 26 : y - 18);
+      ctx.fillText(tg.icon, x, y - 2);
+      ctx.fillStyle = '#ffffff'; ctx.font = '800 11px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.fillText(`${d}m`, x, y + 12); ctx.font = '800 14px ui-rounded, "Segoe UI", system-ui, sans-serif';
     }
   }
 

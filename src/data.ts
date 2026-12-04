@@ -39,9 +39,9 @@ export const ZONES: Zone[] = [
   { name: 'Sunlit Shallows', from: 0, to: 60, water: ['#2ec4d6', '#1784b4'], wall: '#0f5f7d', dark: 0, decor: 'coral' },
   { name: 'Kelp Cathedral', from: 60, to: 150, water: ['#1784b4', '#0d5a6e'], wall: '#0a3f48', dark: 0.08, decor: 'kelp' },
   { name: 'Twilight Shelf', from: 150, to: 300, water: ['#0d5a6e', '#1b2a66'], wall: '#14204a', dark: 0.3, decor: 'crystal' },
-  { name: 'Midnight Trench', from: 300, to: 500, water: ['#1b2a66', '#070b24'], wall: '#0a0e26', dark: 0.72, decor: 'bone' },
-  { name: 'Ember Vents', from: 500, to: 800, water: ['#120a1c', '#2a0a10'], wall: '#1e0a0e', dark: 0.8, decor: 'vent' },
-  { name: 'Hadal Rift', from: 800, to: 1200, water: ['#14061f', '#05020a'], wall: '#0e0518', dark: 0.86, decor: 'rift' },
+  { name: 'Midnight Trench', from: 300, to: 500, water: ['#1b2a66', '#070b24'], wall: '#0a0e26', dark: 0.66, decor: 'bone' },
+  { name: 'Ember Vents', from: 500, to: 800, water: ['#120a1c', '#2a0a10'], wall: '#1e0a0e', dark: 0.74, decor: 'vent' },
+  { name: 'Hadal Rift', from: 800, to: 1200, water: ['#14061f', '#05020a'], wall: '#0e0518', dark: 0.8, decor: 'rift' },
 ];
 
 export function zoneAt(m: number) {
@@ -51,9 +51,9 @@ export function zoneAt(m: number) {
 
 export const SPECIES: Species[] = [
   // 0 Sunlit Shallows
-  { id: 'glintfin', name: 'Glintfin', zone: 0, value: 2, shape: 'fish', len: 26, speed: 70, top: '#bff6ff', belly: '#ffffff', accent: '#6fe3ff', school: 4, weight: 5, blurb: 'Tiny and shiny. Always in a hurry, always in a crowd.' },
-  { id: 'stripeling', name: 'Stripeling', zone: 0, value: 4, shape: 'fish', len: 34, speed: 50, top: '#ff8a3d', belly: '#ffe2c4', accent: '#ffffff', stripes: 3, weight: 4, blurb: 'Wears its stripes like a uniform.' },
-  { id: 'puffbelly', name: 'Puffbelly', zone: 0, value: 6, shape: 'round', len: 34, speed: 32, top: '#ffd34d', belly: '#fff6c9', accent: '#e8a21b', weight: 3, blurb: 'Gulps water when nervous. It is always nervous.' },
+  { id: 'glintfin', name: 'Glintfin', zone: 0, value: 3, shape: 'fish', len: 26, speed: 70, top: '#bff6ff', belly: '#ffffff', accent: '#6fe3ff', school: 4, weight: 5, blurb: 'Tiny and shiny. Always in a hurry, always in a crowd.' },
+  { id: 'stripeling', name: 'Stripeling', zone: 0, value: 5, shape: 'fish', len: 34, speed: 50, top: '#ff8a3d', belly: '#ffe2c4', accent: '#ffffff', stripes: 3, weight: 4, blurb: 'Wears its stripes like a uniform.' },
+  { id: 'puffbelly', name: 'Puffbelly', zone: 0, value: 8, shape: 'round', len: 34, speed: 32, top: '#ffd34d', belly: '#fff6c9', accent: '#e8a21b', weight: 3, blurb: 'Gulps water when nervous. It is always nervous.' },
   { id: 'sunjelly', name: 'Sun Jelly', zone: 0, value: 0, shape: 'jelly', len: 30, speed: 14, top: '#ff9ad5', belly: '#ffd6ef', accent: '#ff6fb8', hazard: true, weight: 1.2, blurb: 'Pretty, pink and stingy. Steer around it.' },
   { id: 'solarregal', name: 'Solar Regal', zone: 0, value: 160, shape: 'fish', len: 70, speed: 95, top: '#ffcf3a', belly: '#fff2b0', accent: '#ff7a1a', stripes: 2, legendary: true, weight: 0, blurb: 'Legend says it swallowed a sunbeam and never let go.' },
 
@@ -111,18 +111,18 @@ export const BOATS = ['Driftwood Dinghy', 'Coral Skiff', 'Tide Trawler', 'Moonru
 
 export const UPGRADES: Upgrade[] = [
   { id: 'line', name: 'Line depth', icon: '🧵', values: [50, 80, 120, 170, 230, 310, 410, 530, 670, 830, 1010, 1200],
-    costs: [0, 50, 140, 320, 700, 1400, 2800, 5200, 9500, 17000, 30000, 52000], label: v => `${v} m`, desc: 'How deep your hook can sink.' },
+    costs: [0, 30, 100, 260, 600, 1400, 2800, 5200, 9500, 17000, 30000, 52000], label: v => `${v} m`, desc: 'How deep your hook can sink.' },
   { id: 'cap', name: 'Hook size', icon: '🪝', values: [3, 4, 5, 6, 8, 10, 12, 15, 18, 22, 26],
-    costs: [0, 40, 110, 260, 600, 1200, 2500, 5000, 9500, 18000, 32000], label: v => `${v} fish`, desc: 'How many catches fit on the hook.' },
+    costs: [0, 20, 80, 220, 550, 1200, 2500, 5000, 9500, 18000, 32000], label: v => `${v} fish`, desc: 'How many catches fit on the hook.' },
   { id: 'reel', name: 'Reel speed', icon: '⚡', values: [1, 1.15, 1.3, 1.45, 1.6, 1.8, 2, 2.25, 2.5],
-    costs: [0, 60, 180, 450, 1000, 2200, 4500, 9000, 16000], label: v => `×${v.toFixed(2).replace(/0$/, '')}`, desc: 'Faster drop and faster reel-in.' },
+    costs: [0, 40, 150, 400, 1000, 2200, 4500, 9000, 16000], label: v => `×${v.toFixed(2).replace(/0$/, '')}`, desc: 'Faster drop and faster reel-in.' },
   { id: 'boat', name: 'Boat', icon: '⛵', values: [0, 0.1, 0.25, 0.4, 0.6],
     costs: [0, 400, 3000, 15000, 45000], label: (v, l) => `${BOATS[l]} · +${Math.round(v * 100)}%`, desc: 'Bigger boat, better prices at market.' },
   { id: 'shield', name: 'Bubble shield', icon: '🫧', values: [0, 1, 2, 3],
     costs: [0, 250, 1500, 8000], label: v => (v ? `${v} per cast` : 'None'), desc: 'Pops instead of turning your hook or letting a jelly sting.' },
   { id: 'magnet', name: 'Lure magnet', icon: '🧲', values: [0, 8, 16, 26, 38],
     costs: [0, 150, 600, 2500, 9000], label: v => (v ? `+${v} reach` : 'None'), desc: 'Grab fish from further away on the way up.' },
-  { id: 'lantern', name: 'Deep lantern', icon: '🏮', values: [0, 120, 170, 230, 320],
+  { id: 'lantern', name: 'Deep lantern', icon: '🏮', values: [0, 160, 220, 290, 380],
     costs: [0, 300, 1500, 6000, 20000], label: v => (v ? `${v} glow` : 'None'), desc: 'Lights up the dark zones below 150 m.' },
   { id: 'sonar', name: 'Sonar', icon: '📡', values: [0, 1, 2],
     costs: [0, 800, 6000], label: v => ['Off', 'Finds chests', 'Chests + legends'][v], desc: 'Arrows point to hidden treasure.' },

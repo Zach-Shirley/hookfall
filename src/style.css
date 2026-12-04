@@ -81,6 +81,7 @@ html, body { margin: 0; height: 100%; background: #12040e; overflow: hidden; tou
 .btn:disabled { opacity: 0.45; cursor: default; filter: saturate(0.5); }
 .btn.primary { border: 0; color: #2a0614; background: linear-gradient(135deg, #ffd6a0, #ff8a7a 45%, #ff4d6d); box-shadow: 0 10px 30px rgba(255, 77, 109, 0.4); }
 .btn.danger { border: 0; background: linear-gradient(135deg, #ff6a6a, #c0203a); }
+.btn.sticky { position: sticky; bottom: 0; flex-shrink: 0; z-index: 1; }
 .btn.ghost { padding: 8px 12px; font-size: 14px; background: transparent; min-height: 40px; }
 .btn:focus-visible, .chip:focus-visible, .link:focus-visible, .buy:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .toggles { display: flex; gap: 8px; justify-content: center; margin-top: 4px; }

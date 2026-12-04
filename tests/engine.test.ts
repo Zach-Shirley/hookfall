@@ -86,7 +86,7 @@ describe('cast', () => {
     run(c2, cc => (cc.phase === 'drop' ? 30 : W2()));
     expect(c2.caught.length).toBe(3);
     const h = c2.haul();
-    expect(h.total).toBe(12);
+    expect(h.total).toBe(15);
     expect(h.fishCount).toBe(3);
   });
   it('a jelly on the way up knocks a catch off', () => {
@@ -103,7 +103,7 @@ describe('cast', () => {
     const sp = SPECIES.find(s => s.id === 'puffbelly')!;
     c.caught = [{ kind: 'fish', sp, fish: {} as never }, { kind: 'fish', sp, fish: {} as never }];
     const h = c.haul();
-    expect(h.base).toBe(12); expect(h.bonus).toBe(3); expect(h.total).toBe(15);
+    expect(h.base).toBe(16); expect(h.bonus).toBe(4); expect(h.total).toBe(20);
   });
   it('max upgrades: a full-depth cast with a steering bot finishes and earns', () => {
     let earned = 0;

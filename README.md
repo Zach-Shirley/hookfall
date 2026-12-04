@@ -84,12 +84,19 @@ To build for a sub-path, such as the Foundry Arcade hub at `/play/hookfall/`, us
   - Desktop at 1280×800 and phone at 375×740: title, how-to, a cast, haul, shop and Fishdex.
   - A full 1200 m dive through all six zones, with and without the lantern.
   - No console errors, and no sideways scroll at 375 px.
-- **Agent play-test:** an AI agent (Claude Sonnet) played the live site in a real browser. Its findings were fixed before release (see the commit history).
+- **Agent play-test:** an AI agent (Claude Sonnet) played the live Pages site with Playwright: the first-time flow, 8 casts, phone portrait and landscape, dark-zone dives, pause, reset, a reload and an offline reload. It saw no console errors. Fixed from its findings:
+  - Space now casts from the haul screen.
+  - The haul no longer says "51 m of 50 m".
+  - The "Got it" and shop Cast buttons stay on screen in phone landscape.
+  - The first upgrades are cheaper and shallow fish pay more, so the first upgrade comes by about cast 4.
+  - New tips explain the line limit, chests and the dark.
+  - The dark zones are less pitch-black, and the lantern is stronger.
+  - The sonar markers are bigger.
 - **Not tested:** real phones and tablets, how sound balances on real speakers, real kids playing it, and long-term balance past the point where everything is maxed out.
 
 ## Known limitations
 
-- Balance is tuned by hand and by simulation, not by real players yet. A bot that dodges well and buys the cheapest upgrade maxes everything in 60 casts, about 18 minutes (`npx vite-node scripts/balance.ts`). Real players will take longer.
+- Balance is tuned by hand and by simulation, not by real players yet. A bot that dodges well and buys the cheapest upgrade maxes everything in 62 casts, about 19 minutes (`npx vite-node scripts/balance.ts`). Real players will take longer.
 - There's no cloud save, so clearing site data wipes your progress.
 - In the deepest zones without a lantern, the game is very dark on purpose.
 

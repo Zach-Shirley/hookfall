@@ -115,6 +115,7 @@ function finishCast() {
   $('haul-total').innerHTML = `${h.bonus ? `Catch ${fmt(h.base)} + boat bonus ${fmt(h.bonus)}` : 'Sold at the harbour'}<b>+${fmt(h.total)}</b>`;
   const notes: string[] = [];
   if (h.deepest > prevDeep && save.casts > 1) notes.push(`New depth record: ${h.deepest} m!`);
+  else if (cast.bottomed && save.lv.line < 11) notes.push(`Your line ran out at ${h.deepest} m. Buy Line depth in the shop to go deeper.`);
   else notes.push(`Reached ${h.deepest} m of ${value(save.lv, 'line')} m.`);
   if (newIds.length) notes.push(`${newIds.length} new for the Fishdex.`);
   $('haul-note').textContent = notes.join(' ');
@@ -130,7 +131,7 @@ function handleEvents() {
     switch (e.type) {
       case 'bump': audio.sfx('bump'); R.shake = 8; R.ring(e.x, e.y, '#ffffff'); R.bubbles(e.x, e.y, 6); toast('Bumped! Reeling in…'); turnedUi(); break;
       case 'turn': audio.sfx('bottom'); turnedUi(); break;
-      case 'bottom': audio.sfx('bottom'); R.ring(e.x, e.y, '#5ff2e0', 40); toast('End of the line!'); turnedUi(); break;
+      case 'bottom': audio.sfx('bottom'); R.ring(e.x, e.y, '#5ff2e0', 40); toast(save.lv.line < 11 ? 'End of the line! Buy Line depth to go deeper' : 'End of the line!'); turnedUi(); break;
       case 'shield': audio.sfx('shield'); R.ring(e.x, e.y, '#a0f0ff', 30); R.bubbles(e.x, e.y, 8); toast('Shield popped!'); break;
       case 'catch': audio.sfx('catch', cast.caught.length - 1); R.text(e.x, e.y - 10, e.text!); R.sparks(e.x, e.y, e.sp!.accent, 8); newCheck(e.sp!); break;
       case 'legend': audio.sfx('legend'); R.text(e.x, e.y - 14, e.text!, '#fff3b0', 24); R.sparks(e.x, e.y, '#ffd166', 30); R.flash('#ffd166'); R.shake = 6; banner(e.sp!.name, 'Legendary catch'); break;
@@ -147,6 +148,15 @@ function turnedUi() {
   $('reel-btn').hidden = true;
   $('hint').textContent = 'Now grab everything on the way up!';
   if (save.casts < 3) $('hint').style.opacity = '1';
+}
+const tipped = new Set<string>();
+function tips(c: Cast) {
+  if (!tipped.has('chest') && save.chests === 0 && c.chests.some(ch => !ch.caught && ch.y > c.hook.y && ch.y - c.hook.y < 320)) {
+    tipped.add('chest'); toast('Treasure chest below! Grab it on the way up');
+  }
+  if (!tipped.has('dark') && value(save.lv, 'lantern') === 0 && c.depthM > 200) {
+    tipped.add('dark'); toast("It's getting dark. A Deep lantern lights the way");
+  }
 }
 const seenThisCast = new Set<string>();
 function newCheck(sp: Species) {
@@ -235,9 +245,10 @@ window.addEventListener('keydown', e => {
   else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = true; steerX = null; }
   else if (k === ' ' || k === 'ArrowUp' || k === 'w' || k === 'W') {
     if (screen === 'cast' && cast && !paused) { e.preventDefault(); cast.requestReel(); }
-    else if (screen === 'dock' && k === ' ') { e.preventDefault(); startCast(); }
+    else if ((screen === 'dock' || screen === 'haul') && k === ' ') { e.preventDefault(); if (screen === 'haul') show('dock'); startCast(); }
     else return;
   } else if (k === 'Enter' && screen === 'dock') { e.preventDefault(); startCast(); }
+  else if (k === 'Enter' && screen === 'haul' && document.activeElement === $('haul-cast')) { e.preventDefault(); show('dock'); startCast(); }
   else if (k === 'Escape' || k === 'p' || k === 'P') {
     if (screen === 'cast') pause(); else if (screen === 'paused') resume();
     else if (k === 'Escape' && (screen === 'shop' || screen === 'dex')) show('dock');
@@ -303,6 +314,7 @@ function frame(now: number) {
     $('catch').textContent = `${cast.caught.length}/${cast.cap}`;
     $('shields').textContent = String(cast.shields);
     audio.setDepth(cast.depthM);
+    if (cast.phase === 'drop') tips(cast);
     if (cast.phase === 'done') { seenThisCast.clear(); finishCast(); }
   }
   // count coins up smoothly
