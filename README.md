@@ -4,7 +4,7 @@
 
 A deep-sea fishing upgrade game for the browser, made for short sessions. Your hook sinks through six ocean zones. On the way down you dodge every fish, because touching one turns the hook around. On the way up you grab as many as the hook can hold. Sell the catch, buy upgrades, and go deeper.
 
-**Play it:** https://hookfall.vercel.app
+**Play it:** https://hookfall-game.vercel.app
 
 **Status:** Finished v1.0, playable start to finish. Installs as an app (PWA) and plays offline.
 
