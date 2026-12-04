@@ -41,6 +41,7 @@ export class Renderer {
   fx: Fx[] = [];
   snow: { x: number; y: number; r: number; p: number }[] = [];
   boatLevel = 0;
+  rodLevel = 0;
   t = 0;
 
   constructor(public canvas: HTMLCanvasElement) {
@@ -426,19 +427,25 @@ export class Renderer {
     ctx.quadraticCurveTo(midx, Math.min(hook.y, 0) + (hook.y - tip.y) * 0.5, hook.x, hook.y - 8);
     ctx.stroke();
     // catches dangling under the hook
+    // every catch hangs by its mouth from the hook, fanned out a little and swaying
     if (cast) {
       const n = cast.caught.length;
+      const hx = hook.x - 4, hy = hook.y + 6; // the bend of the hook
+      const swing = cast.phase === 'reel' ? 0.18 : 0.08;
       cast.caught.forEach((c, i) => {
-        const ring = Math.floor(i / 6), a = (i % 6) / 6 * TAU + ring * 0.5 + Math.sin(this.t * 3 + i) * 0.15;
-        const rad = i === 0 ? 0 : 10 + ring * 12;
-        const x = hook.x + Math.cos(a) * rad * 0.7, y = hook.y + 18 + Math.abs(Math.sin(a)) * rad * 0.6 + ring * 10;
+        const fan = n > 1 ? ((i / (n - 1)) - 0.5) * Math.min(1.1, 0.16 * n) : 0;
+        const ang = fan + Math.sin(this.t * 2.4 + i * 1.7) * swing + Math.sin(this.t * 7 + i) * 0.04;
+        ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
         if (c.kind === 'fish') {
-          ctx.save(); ctx.translate(x, y); ctx.rotate(-Math.PI / 2 + Math.sin(this.t * 6 + i) * 0.25);
-          drawFish(ctx, c.sp, 0, 0, 1, this.t * 4 + i, 0.75 * Math.min(1, 46 / c.sp.len) + 0.15, false);
-          ctx.restore();
-        } else this.drawChest(c.chest, 0.6, x, y);
+          const s = Math.min(1, 0.75 * Math.min(1, 46 / c.sp.len) + 0.2);
+          ctx.rotate(-Math.PI / 2); // head up, body hanging down
+          drawFish(ctx, c.sp, -c.sp.len * s * 0.44, 0, 1, this.t * 4 + i, s, false);
+        } else {
+          ctx.strokeStyle = 'rgba(255,240,220,0.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 8); ctx.stroke();
+          this.drawChest(c.chest, 0.6, 0, 18);
+        }
+        ctx.restore();
       });
-      void n;
     }
     // hook
     ctx.save(); ctx.translate(hook.x, hook.y);
@@ -446,9 +453,21 @@ export class Renderer {
     ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(0, 2); ctx.arc(-5, 2, 5, 0, Math.PI * 0.95); ctx.stroke();
     ctx.fillStyle = '#ff4d6d'; ctx.beginPath(); ctx.arc(0, -11, 3.2, 0, TAU); ctx.fill();
     if (cast && cast.shields > 0) {
-      ctx.strokeStyle = `rgba(160,240,255,${0.5 + 0.2 * Math.sin(this.t * 5)})`; ctx.lineWidth = 2;
+      // one solid bubble fixed to the hook, plus a looser, wobbling outer bubble for each extra shield
+      const blink = cast.invuln > 0 ? 0.35 + 0.65 * Math.abs(Math.sin(this.t * 18)) : 1;
+      ctx.strokeStyle = `rgba(160,240,255,${(0.6 + 0.15 * Math.sin(this.t * 5)) * blink})`; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.arc(0, -2, 17, 0, TAU); ctx.stroke();
-      ctx.fillStyle = 'rgba(160,240,255,0.08)'; ctx.fill();
+      ctx.fillStyle = `rgba(160,240,255,${0.08 * blink})`; ctx.fill();
+      for (let i = 1; i < cast.shields; i++) {
+        const r = 17 + i * 7, w = this.t * (2.2 + i * 0.7) + i * 2;
+        const sx = Math.sin(w * 0.8) * (2 + i), sy = Math.cos(w * 0.6) * (1.5 + i);
+        ctx.strokeStyle = `rgba(190,250,255,${(0.42 - i * 0.07) * blink})`; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(sx, -2 + sy, r * (1 + Math.sin(w) * 0.07), r * (1 - Math.sin(w) * 0.07), Math.sin(w * 0.5) * 0.4, 0, TAU); ctx.stroke();
+        ctx.fillStyle = `rgba(255,255,255,${0.5 * blink})`; ctx.beginPath(); ctx.arc(sx - r * 0.5, -2 + sy - r * 0.55, 1.8, 0, TAU); ctx.fill();
+      }
+    } else if (cast && cast.invuln > 0) {
+      ctx.strokeStyle = `rgba(160,240,255,${0.5 * Math.abs(Math.sin(this.t * 18))})`; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, -2, 17, 0, TAU); ctx.stroke();
     }
     ctx.restore();
   }
@@ -495,8 +514,10 @@ export class Renderer {
     ctx.fillStyle = '#ffd7b5'; ctx.beginPath(); ctx.arc(fx + 1, -40, 7, 0, TAU); ctx.fill();
     ctx.fillStyle = '#d23a48'; ctx.beginPath(); ctx.arc(fx, -42, 8.5, Math.PI * 0.95, Math.PI * 2.1); ctx.fill();
     ctx.fillStyle = '#2a1a2a'; ctx.beginPath(); ctx.arc(fx + 4, -40, 1.2, 0, TAU); ctx.fill();
-    // rod
-    ctx.strokeStyle = '#2a1a14'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    // rod: colour and finish change with the rod tier
+    const rodCol = ['#6a4a24', '#c8d0d8', '#1a1a22', '#a8b4c4', '#f2e8ff', '#ffd34d'][this.rodLevel] ?? '#2a1a14';
+    ctx.strokeStyle = rodCol; ctx.lineWidth = 2.2 + this.rodLevel * 0.15; ctx.lineCap = 'round';
+    if (this.rodLevel >= 4) this.glowDot(W / 2 + 54 - bx, -54 - by, this.rodLevel === 5 ? '#ffd34d' : '#e0c8ff', 16, 0.6);
     ctx.beginPath(); ctx.moveTo(fx + 4, -24); ctx.quadraticCurveTo(fx + 20, -48, W / 2 + 54 - bx, -54 - by); ctx.stroke();
     ctx.restore();
   }
@@ -566,16 +587,16 @@ export class Renderer {
   // tug-of-war meter for a boss fight, in screen space
   private drawFight(cast: Cast) {
     const fg = cast.fight!, { ctx } = this;
-    const w = Math.min(320, this.VW - 40), x = (this.VW - w) / 2, y = 78;
+    const w = Math.min(320, this.VW - 40), x = (this.VW - w) / 2, y = this.VW > this.VH ? 104 : 96;
     const k = Math.min(1, fg.got / fg.need), tk = Math.max(0, fg.time / fg.max);
-    ctx.fillStyle = 'rgba(20,4,16,0.75)'; rr(ctx, x - 10, y - 26, w + 20, 58, 18); ctx.fill();
+    ctx.fillStyle = 'rgba(20,4,16,0.75)'; rr(ctx, x - 10, y - 26, w + 20, 62, 18); ctx.fill();
     ctx.strokeStyle = 'rgba(255,77,109,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.font = '900 14px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.fillStyle = '#fff'; ctx.fillText(`♛ ${fg.f.sp.name}`, this.VW / 2, y - 8);
     ctx.fillStyle = 'rgba(255,255,255,0.12)'; rr(ctx, x, y, w, 14, 7); ctx.fill();
     const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#5ff2e0'); g.addColorStop(1, '#ffd166');
     ctx.fillStyle = g; rr(ctx, x, y, Math.max(14, w * k), 14, 7); ctx.fill();
-    ctx.fillStyle = tk < 0.3 ? '#ff4d6d' : 'rgba(255,214,220,0.8)'; rr(ctx, x, y + 19, w * tk, 4, 2); ctx.fill();
+    ctx.fillStyle = tk < 0.3 ? '#ff4d6d' : 'rgba(255,214,220,0.8)'; rr(ctx, x, y + 19, w * tk, 8, 4); ctx.fill();
   }
 
   // shifting sunlight patterns near the surface

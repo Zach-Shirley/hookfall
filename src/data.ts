@@ -129,7 +129,7 @@ export const DEX = SPECIES.filter(s => !s.hazard);
 
 // ---- upgrades ----
 export interface Upgrade {
-  id: 'line' | 'cap' | 'reel' | 'boat' | 'shield' | 'magnet' | 'lantern' | 'sonar' | 'bait' | 'charm';
+  id: 'line' | 'cap' | 'reel' | 'rod' | 'boat' | 'shield' | 'magnet' | 'lantern' | 'sonar' | 'bait' | 'charm';
   name: string;
   icon: string;
   values: number[];
@@ -138,6 +138,7 @@ export interface Upgrade {
   desc: string;
 }
 
+export const RODS = ['Bamboo Rod', 'Fiberglass Rod', 'Carbon Rod', 'Titanium Rod', 'Pearl Rod', 'Starforged Rod'];
 export const BOATS = ['Driftwood Dinghy', 'Coral Skiff', 'Tide Trawler', 'Moonrunner', 'Leviathan Yacht', 'Aurora Cutter'];
 
 // late levels cost more: keeps early upgrades quick and the endgame long
@@ -149,9 +150,11 @@ export const UPGRADES: Upgrade[] = [
   { id: 'cap', name: 'Hook size', icon: '🪝', values: [3, 4, 5, 6, 8, 10, 12, 15, 18, 22, 26, 30, 35],
     costs: late([0, 20, 80, 220, 550, 1200, 2500, 5000, 9500, 18000, 32000, 55000, 90000]), label: v => `${v} fish`, desc: 'How many catches fit on the hook.' },
   { id: 'reel', name: 'Reel speed', icon: '⚡', values: [1, 1.15, 1.3, 1.45, 1.6, 1.8, 2, 2.25, 2.5, 2.8, 3.1],
-    costs: late([0, 40, 150, 400, 1000, 2200, 4500, 9000, 16000, 30000, 55000]), label: v => `×${v.toFixed(2).replace(/0$/, '')}`, desc: 'Faster drop and faster reel-in.' },
+    costs: late([0, 40, 150, 400, 1000, 2200, 4500, 9000, 16000, 30000, 55000]), label: v => `×${v.toFixed(2).replace(/0$/, '')}`, desc: 'Reels your catch up faster. The drop is not affected, so dodging stays the same.' },
+  { id: 'rod', name: 'Fishing rod', icon: '🎣', values: [1, 0.88, 0.77, 0.67, 0.58, 0.5],
+    costs: late([0, 120, 700, 3500, 14000, 45000]), label: (v, l) => (l ? `${RODS[l]} · ${Math.round((1 - v) * 100)}% slimmer` : RODS[l]), desc: 'A finer rod and line: the hook slips past fish more easily on the way down.' },
   { id: 'boat', name: 'Boat', icon: '⛵', values: [0, 0.1, 0.25, 0.4, 0.6, 0.85],
-    costs: late([0, 400, 3000, 15000, 45000, 120000]), label: (v, l) => (v ? `${BOATS[l]} +${Math.round(v * 100)}%` : BOATS[l]), desc: 'Bigger boat, better prices at market.' },
+    costs: late([0, 400, 3000, 15000, 45000, 120000]), label: (v, l) => (v ? `${BOATS[l]} · catch sells +${Math.round(v * 100)}%` : BOATS[l]), desc: 'Your whole catch sells for more when you land it. (Shop prices stay the same.)' },
   { id: 'shield', name: 'Bubble shield', icon: '🫧', values: [0, 1, 2, 3, 4],
     costs: late([0, 250, 1500, 8000, 30000]), label: v => (v ? `${v} per cast` : 'None'), desc: 'Pops instead of turning your hook or letting a jelly sting.' },
   { id: 'magnet', name: 'Lure magnet', icon: '🧲', values: [0, 8, 16, 26, 38, 52],

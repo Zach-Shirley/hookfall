@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Cast } from '../src/engine';
 import { PPM, SPECIES, UPGRADES, ZONES, DEX, zoneAt, type Levels } from '../src/data';
 
-const lv = (o: Partial<Levels> = {}): Levels => ({ line: 0, cap: 0, reel: 0, boat: 0, shield: 0, magnet: 0, lantern: 0, sonar: 0, bait: 0, charm: 0, ...o });
+const lv = (o: Partial<Levels> = {}): Levels => ({ line: 0, cap: 0, reel: 0, boat: 0, shield: 0, magnet: 0, lantern: 0, sonar: 0, bait: 0, charm: 0, rod: 0, ...o });
 const maxLv = (): Levels => Object.fromEntries(UPGRADES.map(u => [u.id, u.values.length - 1])) as Levels;
 
 function run(c: Cast, steer: (c: Cast) => number | null = () => null, maxT = 120) {
@@ -229,6 +229,40 @@ describe('pass 3: bosses and daily', () => {
     const { liveStreak } = await import('../src/daily');
     expect(liveStreak({ last: '2026-12-01', count: 5 }, '2026-12-05')).toBe(0);
     expect(liveStreak({ last: '2026-12-04', count: 5 }, '2026-12-05')).toBe(5);
+  });
+});
+
+describe("Zach's play-test changes", () => {
+  it('reel speed does not change the drop', () => {
+    const t = (reel: number) => { const c = new Cast(lv({ line: 3, reel }), 4); c.fish = []; c.chests = []; let n = 0; while (c.phase === 'drop') { c.update(1 / 60, null, 0); n++; } return n; };
+    expect(t(8)).toBe(t(0));
+  });
+  it('one fish can only pop one bubble (immunity after a pop)', () => {
+    const c = new Cast(lv({ line: 6, shield: 3 }), 7);
+    const sp = SPECIES.find(s => s.id === 'mossback')!;
+    // a long wall of fish right under the hook, all at one depth
+    c.fish = [0, 1, 2].map(i => ({ sp, x: W2() + (i - 1) * 4, y: 60 * PPM, baseY: 60 * PPM, dir: 1 as const, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0, hp: 1 }));
+    c.chests = [];
+    while (c.phase === 'drop' && c.hook.y < 80 * PPM) c.update(1 / 60, W2(), 0);
+    expect(c.shields).toBe(2);
+  });
+  it('from 1000 m of line the first 100 m has no fish, and that never grows', () => {
+    for (const line of [11, 13]) for (let seed = 1; seed < 20; seed++) {
+      const c = new Cast(lv({ line }), seed);
+      expect(c.fish.filter(f => !f.sp.legendary && f.baseY < 95 * PPM)).toHaveLength(0);
+      expect(c.fish.some(f => f.baseY > 105 * PPM && f.baseY < 160 * PPM)).toBe(true);
+    }
+  });
+  it('a better rod makes the hook slimmer on the way down', () => {
+    const sp = SPECIES.find(s => s.id === 'mossback')!;
+    const near = (rod: number) => {
+      const c = new Cast(lv({ line: 6, rod }), 7);
+      c.fish = [{ sp, x: W2() + 26, y: 60 * PPM, baseY: 60 * PPM, dir: 1, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0, hp: 1 }]; c.chests = [];
+      run(c, () => W2());
+      return Math.round(c.deepest / PPM);
+    };
+    expect(near(0)).toBeLessThan(65);
+    expect(near(5)).toBe(410);
   });
 });
 

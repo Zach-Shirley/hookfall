@@ -37,6 +37,7 @@ html, body { margin: 0; height: 100%; background: #12040e; overflow: hidden; tou
   color: #fff; text-shadow: 0 0 22px rgba(255, 77, 109, 0.8), 0 2px 0 #2a0820; }
 .banner small { display: block; font-size: 0.45em; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: var(--gold); text-shadow: 0 0 12px rgba(255, 200, 80, 0.6); }
 .banner.show { animation: banner 2s ease-out; }
+.banner.high { top: calc(max(10px, env(safe-area-inset-top)) + 58px); font-size: clamp(20px, 5vw, 30px); }
 @keyframes banner { 0% { opacity: 0; transform: translate(-50%, 10px) scale(0.96); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
 .toast { position: fixed; z-index: 6; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 54px); transform: translateX(-50%); opacity: 0; pointer-events: none; padding: 8px 16px; border-radius: 999px; font-weight: 800; font-size: 14px; white-space: nowrap;
   background: rgba(20, 6, 22, 0.8); border: 1px solid rgba(255, 255, 255, 0.15); }
@@ -173,12 +174,14 @@ html, body { margin: 0; height: 100%; background: #12040e; overflow: hidden; tou
 .haul-list li.boss { background: linear-gradient(90deg, rgba(255, 77, 109, 0.24), rgba(255, 255, 255, 0.04)); border: 1px solid rgba(255, 77, 109, 0.45); }
 
 /* haul */
-.haul-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.haul-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: max(40vh, 120px); overflow-y: auto; flex-shrink: 0; }
 .haul-list li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); font-weight: 700; font-size: 14px; animation: slidein 0.35s both; }
 .haul-list li.legend { background: linear-gradient(90deg, rgba(255, 209, 102, 0.2), rgba(255, 255, 255, 0.04)); border: 1px solid rgba(255, 209, 102, 0.4); }
 .haul-list li.chest { background: linear-gradient(90deg, rgba(255, 160, 60, 0.18), rgba(255, 255, 255, 0.04)); }
 .haul-list li .n { flex: 1; }
 .haul-list li .new { font-size: 10px; font-weight: 900; color: #2a0614; background: var(--teal); border-radius: 6px; padding: 2px 5px; }
+.haul-list li.escaped { border: 1px dashed rgba(255, 77, 109, 0.45); }
+.haul-list li.escaped .v { color: #ffb3c0; font-size: 12px; font-weight: 700; }
 .haul-list li .v { color: var(--gold); font-variant-numeric: tabular-nums; }
 @keyframes slidein { from { opacity: 0; transform: translateX(-10px); } }
 .haul-total { text-align: center; font-size: 15px; color: var(--muted); font-weight: 700; line-height: 1.6; }

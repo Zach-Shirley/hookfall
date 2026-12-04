@@ -46,8 +46,9 @@ function show(s: Screen) {
 const fmt = (n: number) => n.toLocaleString('en-US');
 function setCoins(n: number) { $('coins').textContent = fmt(Math.round(n)); }
 
-function banner(text: string, sub = '') {
+function banner(text: string, sub = '', high = false) {
   const b = $('banner');
+  b.classList.toggle('high', high);
   b.innerHTML = sub ? `<small>${sub}</small>${text}` : text;
   b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
 }
@@ -61,7 +62,7 @@ function refreshDock() {
   $('shop-dot').hidden = !anyAffordable();
   const line = value(save.lv, 'line');
   $('dock-info').textContent = `${BOATS[save.lv.boat]} · line ${line} m · hook holds ${value(save.lv, 'cap')}`;
-  R.boatLevel = save.lv.boat;
+  R.boatLevel = save.lv.boat; R.rodLevel = save.lv.rod ?? 0;
   renderDaily();
 }
 function ensureDaily() {
@@ -135,7 +136,8 @@ function finishCast() {
   audio.setDepth(0);
   // results
   const list = $('haul-list'); list.innerHTML = '';
-  if (!h.lines.length) list.innerHTML = '<li><span class="n">Nothing on the hook this time.</span></li>';
+  if (!h.lines.length && !h.escaped.length) list.innerHTML = '<li><span class="n">Nothing on the hook this time.</span></li>';
+  for (const name of h.escaped) { const li = document.createElement('li'); li.className = 'escaped'; li.innerHTML = `<span class="n">♛ ${name} broke free</span><span class="v">win the tap fight next time</span>`; list.appendChild(li); }
   h.lines.forEach((l, i) => {
     const li = document.createElement('li');
     li.style.animationDelay = `${i * 60}ms`;
@@ -148,7 +150,7 @@ function finishCast() {
   const parts = [`Catch ${fmt(h.base)}`];
   if (h.baitBonus) parts.push(`bait +${fmt(h.baitBonus)}`);
   if (h.comboBonus) parts.push(`combo ×${h.bestCombo} +${fmt(h.comboBonus)}`);
-  if (h.bonus) parts.push(`boat +${fmt(h.bonus)}`);
+  if (h.bonus) parts.push(`boat bonus +${fmt(h.bonus)}`);
   $('haul-total').innerHTML = `${parts.length > 1 ? parts.join(' · ') : 'Sold at the harbour'}<b id="haul-num">+0</b>`;
   countUp($('haul-num'), h.total);
   const achBox = $('haul-ach'); achBox.innerHTML = '';
@@ -162,7 +164,7 @@ function finishCast() {
   else notes.push(`Reached ${h.deepest} m of ${value(save.lv, 'line')} m.`);
   if (newIds.length) notes.push(`${newIds.length} new for the Fishdex.`);
   $('haul-note').textContent = notes.join(' ');
-  $('haul-title').textContent = h.bosses.length ? 'Boss haul!' : h.legends.length ? 'Legendary haul!' : h.total >= 1000 ? 'Huge haul!' : h.fishCount === 0 && !h.chests ? 'Empty hook' : 'Your haul';
+  $('haul-title').textContent = h.bosses.length ? 'Boss haul!' : h.legends.length ? 'Legendary haul!' : h.total >= 1000 ? 'Huge haul!' : h.fishCount === 0 && !h.chests ? (h.escaped.length ? 'It got away!' : 'Empty hook') : 'Your haul';
   $('haul-shop').innerHTML = anyAffordable() ? 'Shop <span style="color:var(--gold)">●</span>' : 'Shop';
   cast = null;
   setTimeout(() => { if (screen === 'cast') show('haul'); }, 650);
@@ -199,7 +201,7 @@ function handleEvents() {
       case 'bottom': audio.sfx('bottom'); R.ring(e.x, e.y, '#5ff2e0', 40); toast(!lineMaxed() ? 'End of the line! Buy Line depth to go deeper' : 'End of the line!'); turnedUi(); break;
       case 'shield': audio.sfx('shield'); R.ring(e.x, e.y, '#a0f0ff', 30); R.bubbles(e.x, e.y, 8); toast('Shield popped!'); break;
       case 'catch': audio.sfx('catch', cast.caught.length - 1); R.text(e.x, e.y - 10, e.text!); R.sparks(e.x, e.y, e.sp!.accent, 8); newCheck(e.sp!); break;
-      case 'boss': audio.sfx('boss'); R.shake = 6; banner(e.text!, 'Boss ahead · dodge it!'); break;
+      case 'boss': audio.sfx('boss'); R.shake = 6; banner(e.text!, 'Boss ahead · dodge it!', true); break;
       case 'fight': audio.sfx('boss'); R.shake = 10; R.flash('#ff4d6d'); banner('TAP! TAP! TAP!', `${e.text} is on the line`); fightUi(true); break;
       case 'bosshit': { tugs++; audio.sfx(tugs % 4 === 0 ? 'bosshit' : 'tug'); R.shake = Math.max(R.shake, 3); if (tugs % 3 === 0) R.sparks(e.x, e.y, e.sp!.accent, 6); R.bubbles(e.x, e.y, 2); break; }
       case 'escape': audio.sfx('deny'); toast(`${e.text} broke free!`); fightUi(false); break;
@@ -266,8 +268,9 @@ function renderShop() {
     b.setAttribute('aria-label', cost == null ? `${u.name} maxed` : `Buy ${u.name} for ${cost} coins`);
     b.onclick = () => {
       if (buy(save, u.id)) {
-        audio.sfx('buy'); setCoins(save.coins); shownCoins = save.coins; R.boatLevel = save.lv.boat;
+        audio.sfx('buy'); setCoins(save.coins); shownCoins = save.coins; R.boatLevel = save.lv.boat; R.rodLevel = save.lv.rod ?? 0;
         if (u.id === 'boat') toast(`New boat: ${BOATS[save.lv.boat]}!`);
+        if (u.id === 'rod') toast(`New rod: ${UPGRADE_BY_ID.rod.label(value(save.lv, 'rod'), save.lv.rod)}`);
         renderShop();
         const again = [...grid.querySelectorAll<HTMLButtonElement>('.buy')][UPGRADES.indexOf(u)];
         again?.focus({ preventScroll: true });
@@ -403,7 +406,7 @@ $('quit').onclick = () => { cast = null; paused = false; audio.setDepth(0); toas
 $('menu-btn').onclick = () => show('title');
 $('reset-btn').onclick = () => show('confirm');
 $('confirm-no').onclick = () => show('title');
-$('confirm-yes').onclick = () => { wipe(); save = fresh(); persist(save); shownCoins = 0; setCoins(0); R.boatLevel = 0; show('title'); };
+$('confirm-yes').onclick = () => { wipe(); save = fresh(); persist(save); shownCoins = 0; setCoins(0); R.boatLevel = 0; R.rodLevel = 0; show('title'); };
 function syncToggles() {
   const p = audio.getPrefs();
   $('music-btn').setAttribute('aria-pressed', String(p.music));
@@ -439,7 +442,7 @@ function frame(now: number) {
   R.draw(cast, paused ? 0 : dt, { lantern: value(save.lv, 'lantern'), sonar: value(save.lv, 'sonar'), dockBob: !cast });
   requestAnimationFrame(frame);
 }
-R.boatLevel = save.lv.boat;
+R.boatLevel = save.lv.boat; R.rodLevel = save.lv.rod ?? 0;
 setCoins(save.coins);
 show('title');
 requestAnimationFrame(frame);

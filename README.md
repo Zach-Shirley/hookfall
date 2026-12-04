@@ -20,9 +20,9 @@ All rights reserved; source is public to read.
 
 ## How to play in 30 seconds
 
-1. **Cast.** The hook sinks on its own. Steer it left and right by dragging, moving the mouse, or with ← → / A D.
+1. **Cast.** The hook sinks on its own, and falls faster through open water. Steer it left and right by dragging, moving the mouse, or with ← → / A D. The hook follows your finger or pointer instantly.
 2. **Dodge on the way down.** Touch anything and the hook turns around early. Press **Reel up** (or Space) to turn around whenever you like.
-3. **Grab on the way up.** Touch as many fish as you can until the hook is full. Then it zooms to the surface.
+3. **Grab on the way up.** Touch as many fish as you can until the hook is full. Your catch hangs from the hook by its mouth. When the hook is full it zooms to the surface.
 4. **Watch for jellies.** They have angry little faces. On the way up, a jelly stings and knocks your last catch off the hook.
 5. **Sell and upgrade** at the harbour shop. Then cast again.
 
@@ -34,16 +34,18 @@ Keys: Space or Enter casts, Space or ↑ reels up, ← → steer, S opens the sh
 - **35 species to collect** in the Fishdex: 4 regular fish and 1 **legendary** per zone. Legendaries are big, fast and rare, and are worth 25 to 50 times a normal fish. Each zone also has a jelly to avoid.
 - **The dark.** Below about 150 m the water gets darker. Without a lantern you only see a small circle around the hook. Deep fish glow, so you can still spot them.
 - **Treasure chests** sink deeper in the water. They're worth more the deeper they sit, and golden chests are worth 4 times as much.
-- **Boss fish:** one per zone, with a crown and a red aura. They block the way down. Touch one on the way up and a tap fight starts: tap fast (or press Space) to fill the bar before time runs out, or it breaks free. The deepest boss you haven't beaten always waits once your line reaches it.
+- **Boss fish:** one per zone, with a crown and a red aura. They block the way down. On the way up a boss swims over to your bait, and a tap fight starts: tap fast (or press Space) to fill the bar before time runs out, or it breaks free (the haul tells you who got away). The deepest boss you haven't beaten always waits once your line reaches it.
 - **Daily challenge:** one goal a day (for example, catch 8 fish in a zone, a combo of ×5, or land a boss), scaled to your upgrades. Finishing on days in a row builds a streak worth up to +60%.
 - **Combos:** hook fish in quick succession for a bonus that grows with the chain.
 - **Logbook:** your records (deepest dive, best haul, best combo and more) plus 20 achievements that pay coins.
-- **Ten upgrades, 90 levels in all:**
+- **Deep runs stay worth it.** The longer your line, the sparser the shallow fish get. From 1000 m of line, the first 100 m is empty water.
+- **Eleven upgrades, 95 levels in all:**
   - Line depth (50 m to 1600 m)
   - Hook size (3 to 35 catches)
-  - Reel speed (up to ×3.1)
-  - Boat (six boats, with up to +85% sale price)
-  - Bubble shield (it pops instead of a bump or a sting)
+  - Reel speed (up to ×3.1; it only speeds up the reel, never the drop)
+  - Fishing rod (six rods; each makes the hook slimmer, so it slips past fish on the way down)
+  - Boat (six boats; your catch sells for up to +85%. Shop prices never change.)
+  - Bubble shield (up to 4 bubbles; one pops instead of a bump or a sting, then the hook blinks and can't be hit for a second). The solid ring is your first bubble, and each wobbling ring is one more.
   - Lure magnet (longer reach)
   - Deep lantern (lights up the dark)
   - Sonar (arrows point to chests and legendaries)
@@ -78,7 +80,7 @@ To build for a sub-path, such as the Foundry Arcade hub at `/play/hookfall/`, us
 
 ## Verification
 
-- **Engine tests (21, vitest):**
+- **Engine tests (25, vitest):**
   - Every zone has 3 fish, 1 jelly and 1 legendary, and deeper zones are always worth more.
   - The upgrade tables line up and get more expensive.
   - Casts always end back at the surface, and an empty ocean lets the hook reach the full line length.
@@ -89,6 +91,7 @@ To build for a sub-path, such as the Foundry Arcade hub at `/play/hookfall/`, us
   - Glow bait, combo bonuses, the lucky charm and one-time achievement payouts all work.
   - Bosses spawn in range, tapping wins a fight, slacking lets the boss escape, and a jelly sting never costs you a boss.
   - The daily challenge is the same for everyone on a date, tracks progress, and builds or breaks a streak.
+  - Reel speed leaves the drop alone, one fish pops only one bubble, the first 100 m is empty from 1000 m of line, and a top rod slips past a fish just off-centre.
 - **Headless browser checks (Playwright):**
   - Desktop at 1280×800 and phone at 375×740: title, how-to, a cast, haul, shop and Fishdex.
   - A full 1200 m dive through all six zones, with and without the lantern.
@@ -101,11 +104,13 @@ To build for a sub-path, such as the Foundry Arcade hub at `/play/hookfall/`, us
   - New tips explain the line limit, chests and the dark.
   - The dark zones are less pitch-black, and the lantern is stronger.
   - The sonar markers are bigger.
+- **Zach's play-test (pass 4):** reel speed made dodging harder, so it now only affects the reel. Bubbles now show as rings, with a second of immunity after one pops. Pointer steering has no smoothing. The shallows thin out on long lines. The boat says plainly that it raises sale value. Catches hang from the hook by the mouth. A fishing rod upgrade was added.
+- **Agent play-test of pass 3:** the boss was hard to reach on the way up, so it now swims over to the bait. Fights were too easy, so they need more taps and the bar drains faster, with more time on big bosses. The boss warning moved up so it no longer hides the boss. The fight timer is thicker, and the meter sits lower so it clears the phone-landscape HUD. The haul now names a boss that broke free.
 - **Not tested:** real phones and tablets, how sound balances on real speakers, real kids playing it, and long-term balance past the point where everything is maxed out.
 
 ## Known limitations
 
-- Balance is tuned by hand and by simulation, not by real players yet. A bot that dodges well and buys the cheapest upgrade maxes everything in 74 casts, about 26 minutes, and beats 6 of the 7 bosses on the way (`npx vite-node scripts/balance.ts`). Real players will take longer.
+- Balance is tuned by hand and by simulation, not by real players yet. A bot that dodges well and buys the cheapest upgrade maxes everything in 73 casts, about 27 minutes, and beats 6 of the 7 bosses on the way (`npx vite-node scripts/balance.ts`). Real players will take longer.
 - There's no cloud save, so clearing site data wipes your progress.
 - In the deepest zones without a lantern, the game is very dark on purpose.
 

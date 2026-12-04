@@ -34,12 +34,12 @@ export type EvType = 'boss' | 'bosshit' | 'fight' | 'escape' | 'combo' | 'bump' 
 export interface Ev { type: EvType; x: number; y: number; text?: string; sp?: Species }
 
 export interface HaulLine { name: string; count: number; each: number; total: number; legendary?: boolean; boss?: boolean; chest?: boolean; id?: string }
-export interface Haul { lines: HaulLine[]; base: number; baitBonus: number; comboBonus: number; bestCombo: number; bonus: number; total: number; deepest: number; fishCount: number; legends: string[]; bosses: string[]; chests: number }
+export interface Haul { lines: HaulLine[]; base: number; baitBonus: number; comboBonus: number; bestCombo: number; bonus: number; total: number; deepest: number; fishCount: number; legends: string[]; bosses: string[]; escaped: string[]; chests: number }
 
 const HEIGHT: Record<Species['shape'], number> = { fish: 0.34, round: 0.78, eel: 0.16, ray: 0.62, angler: 0.62, squid: 0.4, shark: 0.28, jelly: 0.95 };
 export const DROP_SPEED = 300;
 export const REEL_SPEED = 330;
-export const STEER = 420;
+export const STEER = 540;
 export const HOOK_R = 9;
 
 export class Cast {
@@ -69,7 +69,14 @@ export class Cast {
   lastCatchT = -9;
   comboBonus = 0;
   bossWarned = new Set<Fish>();
+  /** seconds of immunity left after a bubble pops */
+  invuln = 0;
+  /** drop speed multiplier: ramps up through open water, eases back near fish */
+  fall = 1;
+  rod: number;
   /** boss fight in progress: tap to fill `got` up to `need` before `time` runs out */
+  /** names of bosses that won their fight this cast */
+  escaped: string[] = [];
   fight: { f: Fish; need: number; got: number; time: number; max: number } | null = null;
 
   constructor(public lv: Levels, seed: number, public defeated: string[] = []) {
@@ -77,6 +84,7 @@ export class Cast {
     this.maxY = value(lv, 'line') * PPM;
     this.cap = value(lv, 'cap');
     this.reel = value(lv, 'reel');
+    this.rod = value(lv, 'rod') ?? 1;
     this.shields = value(lv, 'shield');
     this.magnet = value(lv, 'magnet');
     this.boat = value(lv, 'boat');
@@ -100,7 +108,11 @@ export class Cast {
   private spawn() {
     const r = this.rand;
     const bottom = this.maxY + 160;
-    let y = 16 * PPM;
+    const lineM = this.maxY / PPM;
+    // long lines get calmer shallows: from 1000 m the first 100 m is empty (fixed, it never grows),
+    // and water above half the line gets gently sparser the longer the line is
+    let y = (lineM >= 1000 ? 100 : 16) * PPM;
+    const thin = Math.max(0, Math.min(1, (lineM - 300) / 700));
     while (y < bottom) {
       const z = zoneAt(y / PPM);
       const sp = this.pick(z);
@@ -108,7 +120,8 @@ export class Cast {
       const x = -40 + r() * (W + 80);
       const n = sp.school ? 1 + Math.floor(r() * sp.school) : 1;
       for (let i = 0; i < n; i++) this.add(sp, x - dir * i * 30 + (r() - 0.5) * 10, y + (r() - 0.5) * 26, dir);
-      y += (96 - z * 5) * (0.75 + r() * 0.5) + (n - 1) * 10;
+      const m = y / PPM, sparse = 1 + 0.8 * thin * Math.max(0, 1 - m / (lineM * 0.5));
+      y += ((96 - z * 5) * (0.75 + r() * 0.5) + (n - 1) * 10) * sparse;
     }
     // legendaries: a chance for each zone the line reaches into
     const maxM = this.maxY / PPM;
@@ -157,11 +170,13 @@ export class Cast {
     else this.events.push({ type: why, x: this.hook.x, y: this.hook.y });
   }
 
-  private hits(f: Fish, extra: number) {
-    const half = (f.sp.len * f.scale) / 2;
+  /** shrink < 1 makes the hit area smaller (the rod upgrade, on the way down) */
+  private hits(f: Fish, extra: number, shrink = 1) {
+    const half = (f.sp.len * f.scale) / 2 * shrink;
     const hh = half * HEIGHT[f.sp.shape];
-    const dx = (this.hook.x - f.x) / (half + HOOK_R + extra);
-    const dy = (this.hook.y - f.y) / (hh + HOOK_R + extra);
+    const r = HOOK_R * shrink;
+    const dx = (this.hook.x - f.x) / (half + r + extra);
+    const dy = (this.hook.y - f.y) / (hh + r + extra);
     return dx * dx + dy * dy < 1;
   }
 
@@ -178,6 +193,12 @@ export class Cast {
       f.x += f.dir * sp * dt;
       f.phase += dt * (f.sp.shape === 'jelly' ? 1.6 : 3);
       f.y = f.baseY + Math.sin(f.phase * 0.5) * (f.sp.shape === 'jelly' ? 10 : 4);
+      // a boss above the reeling hook hunts the bait: it swims over to the line
+      if (f.sp.boss && this.phase === 'reel' && !this.full && f.calm <= 0 && f.y < this.hook.y && this.hook.y - f.y < 360) {
+        const dx = this.hook.x - f.x;
+        f.x += Math.sign(dx) * Math.min(Math.abs(dx), Math.max(240, REEL_SPEED * this.reel) * dt);
+        f.dir = dx < 0 ? -1 : 1;
+      }
       if (f.sp.legendary || f.sp.boss) {
         if ((f.x < 10 && f.dir < 0) || (f.x > W - 10 && f.dir > 0)) f.dir = (-f.dir) as 1 | -1;
       } else if (f.x < -90) f.x = W + 90; else if (f.x > W + 90) f.x = -90;
@@ -187,8 +208,9 @@ export class Cast {
     // steer
     const stunMul = this.stun > 0 ? 0.35 : 1;
     this.stun = Math.max(0, this.stun - dt);
-    const maxStep = 900 * dt;
-    if (steerX != null) this.hook.x += Math.max(-maxStep, Math.min(maxStep, (steerX - this.hook.x) * Math.min(1, dt * 14)));
+    this.invuln = Math.max(0, this.invuln - dt);
+    if (this.fight) { /* the boss drags the hook */ }
+    else if (steerX != null) this.hook.x = steerX; // pointer steering is instant: the hook goes where you point
     else this.hook.x += keyDir * STEER * dt;
     this.hook.x = Math.max(HOOK_R, Math.min(W - HOOK_R, this.hook.x));
 
@@ -207,12 +229,16 @@ export class Cast {
     }
 
     if (this.phase === 'drop') {
-      this.hook.y = Math.min(this.maxY, this.hook.y + DROP_SPEED * this.reel * dt);
+      // free fall: nothing close below the hook, so it speeds up; fish ahead, so it slows back down
+      const clear = !this.fish.some(f => !f.caught && f.calm <= 0 && f.y > this.hook.y - 20 && f.y - this.hook.y < 200 && Math.abs(f.x - this.hook.x) < f.sp.len * f.scale * 0.5 + 40);
+      this.fall += ((clear ? 2.8 : 1) - this.fall) * Math.min(1, dt * (clear ? 2.2 : 6));
+      this.hook.y = Math.min(this.maxY, this.hook.y + DROP_SPEED * this.fall * dt);
       this.deepest = Math.max(this.deepest, this.hook.y);
       for (const f of this.fish) {
-        if (f.caught || f.calm > 0 || !this.hits(f, 0)) continue;
+        if (f.caught || f.calm > 0 || this.invuln > 0 || !this.hits(f, 0, this.rod)) continue;
         if (this.shields > 0) {
           this.shields--;
+          this.invuln = 1.1;
           f.calm = 1.5; f.flee = 1.2; f.dir = this.hook.x < f.x ? 1 : -1;
           this.events.push({ type: 'shield', x: this.hook.x, y: this.hook.y });
         } else {
@@ -229,7 +255,7 @@ export class Cast {
       // boss fight: the boss thrashes sideways and drags the hook; taps reel it in, slack lets it recover
       const fg = this.fight, f = fg.f;
       fg.time -= dt;
-      fg.got = Math.max(0, fg.got - dt * 1.1);
+      fg.got = Math.max(0, fg.got - dt * 1.6);
       f.x = Math.max(40, Math.min(W - 40, f.x + Math.sin(this.t * 2.6) * 130 * dt));
       f.dir = Math.cos(this.t * 2.6) > 0 ? 1 : -1;
       this.hook.x = f.x; this.hook.y = f.y + 4;
@@ -242,6 +268,7 @@ export class Cast {
       } else if (fg.time <= 0) {
         this.fight = null;
         f.calm = 999; f.flee = 3; f.dir = this.hook.x < W / 2 ? 1 : -1;
+        this.escaped.push(f.sp.name);
         this.events.push({ type: 'escape', x: f.x, y: f.y, sp: f.sp, text: f.sp.name });
       }
     } else if (this.phase === 'reel') {
@@ -249,10 +276,11 @@ export class Cast {
       this.hook.y -= speed * dt;
       if (!this.full) {
         for (const f of this.fish) {
-          if (f.caught || f.calm > 0 || !this.hits(f, f.sp.hazard ? 0 : this.magnet)) continue;
+          if (f.caught || f.calm > 0 || !this.hits(f, f.sp.hazard ? 0 : this.magnet + (f.sp.boss ? 16 : 0))) continue;
           if (f.sp.hazard) {
+            if (this.invuln > 0) continue;
             f.calm = 1.5;
-            if (this.shields > 0) { this.shields--; f.flee = 1; this.events.push({ type: 'shield', x: this.hook.x, y: this.hook.y }); continue; }
+            if (this.shields > 0) { this.shields--; this.invuln = 1.1; f.flee = 1; this.events.push({ type: 'shield', x: this.hook.x, y: this.hook.y }); continue; }
             this.stun = 0.6;
             this.events.push({ type: 'sting', x: this.hook.x, y: this.hook.y });
             let li = this.caught.length - 1;
@@ -266,8 +294,8 @@ export class Cast {
             continue;
           }
           if (f.sp.boss) {
-            const need = (f.sp.hp ?? 3) * 4;
-            this.fight = { f, need, got: 0, time: 6 + (f.sp.hp ?? 3) * 0.5, max: 6 + (f.sp.hp ?? 3) * 0.5 };
+            const hp = f.sp.hp ?? 3, need = hp * 5, time = 5 + hp;
+            this.fight = { f, need, got: 0, time, max: time };
             this.events.push({ type: 'fight', x: f.x, y: f.y, sp: f.sp, text: f.sp.name });
             return;
           }
@@ -323,6 +351,6 @@ export class Cast {
     const baitBonus = Math.round(fishValue * this.bait);
     const comboBonus = this.comboBonus;
     const bonus = Math.round((base + baitBonus + comboBonus) * this.boat);
-    return { lines, base, baitBonus, comboBonus, bestCombo: this.bestCombo, bonus, total: base + baitBonus + comboBonus + bonus, deepest: Math.round(this.deepest / PPM), fishCount, legends, bosses, chests };
+    return { lines, base, baitBonus, comboBonus, bestCombo: this.bestCombo, bonus, total: base + baitBonus + comboBonus + bonus, deepest: Math.round(this.deepest / PPM), fishCount, legends, bosses, escaped: this.escaped, chests };
   }
 }
