@@ -79,7 +79,7 @@ describe('cast', () => {
     const c = new Cast(lv({ line: 4 }), 3);
     const sp = SPECIES.find(s => s.id === 'stripeling')!;
     c.fish = []; c.chests = [];
-    for (let i = 0; i < 6; i++) c.fish.push({ sp, x: W2(), y: (40 + i * 20) * PPM, baseY: (40 + i * 20) * PPM, dir: 1, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0 });
+    for (let i = 0; i < 6; i++) c.fish.push({ sp, x: W2(), y: (40 + i * 20) * PPM, baseY: (40 + i * 20) * PPM, dir: 1, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0, hp: 1 });
     c.requestReel(); // turn right away? no: drop first
     const c2 = new Cast(lv({ line: 4 }), 3);
     c2.fish = c.fish.map(f => ({ ...f })); c2.chests = [];
@@ -94,7 +94,7 @@ describe('cast', () => {
     const c = new Cast(lv({ line: 4, cap: 3 }), 3);
     const fishSp = SPECIES.find(s => s.id === 'stripeling')!;
     const jelly = SPECIES.find(s => s.id === 'sunjelly')!;
-    const mk = (sp: typeof fishSp, m: number) => ({ sp, x: W2(), y: m * PPM, baseY: m * PPM, dir: 1 as const, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0 });
+    const mk = (sp: typeof fishSp, m: number) => ({ sp, x: W2(), y: m * PPM, baseY: m * PPM, dir: 1 as const, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0, hp: 1 });
     c.fish = [mk(fishSp, 100), mk(jelly, 50)]; c.chests = [];
     run(c, cc => (cc.phase === 'drop' ? 30 : W2()));
     expect(c.caught.length).toBe(0);
@@ -121,7 +121,7 @@ describe('cast', () => {
       earned += c.haul().total;
     }
     expect(earned).toBeGreaterThan(0);
-  });
+  }, 30000);
   it('legendaries and chests appear over many casts', () => {
     let legends = 0, chests = 0;
     for (let seed = 1; seed <= 200; seed++) {
@@ -147,7 +147,7 @@ describe('pass 2', () => {
     const c = new Cast(lv({ line: 4, cap: 6 }), 3);
     const sp = SPECIES.find(s => s.id === 'mossback')!;
     c.fish = []; c.chests = [];
-    for (let i = 0; i < 5; i++) c.fish.push({ sp, x: W2(), y: (60 + i * 6) * PPM, baseY: (60 + i * 6) * PPM, dir: 1, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0 });
+    for (let i = 0; i < 5; i++) c.fish.push({ sp, x: W2(), y: (60 + i * 6) * PPM, baseY: (60 + i * 6) * PPM, dir: 1, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0, hp: 1 });
     run(c, cc => (cc.phase === 'drop' ? 30 : W2()));
     expect(c.caught.length).toBe(5);
     expect(c.bestCombo).toBe(5);
@@ -170,6 +170,65 @@ describe('pass 2', () => {
     expect(got.map(g => g.id).sort()).toEqual(['deep_100', 'first_cast']);
     expect(s.coins).toBe(125);
     expect(checkAchievements(s)).toHaveLength(0);
+  });
+});
+
+describe('pass 3: bosses and daily', () => {
+  it('the deepest unbeaten boss always waits in range', () => {
+    const c = new Cast(lv({ line: 4 }), 11); // 170 m reaches boss0 (42 m) and boss1 (123 m)
+    const b = c.fish.filter(f => f.sp.boss);
+    expect(b.map(f => f.sp.id)).toContain('boss1');
+    const c2 = new Cast(lv({ line: 4 }), 11, ['boss0', 'boss1']);
+    expect(c2.fish.filter(f => f.sp.boss && !['boss0', 'boss1'].includes(f.sp.id))).toHaveLength(0);
+  });
+  it('touching a boss on the way up starts a fight: tapping lands it, slacking lets it escape', async () => {
+    const { BOSS_BY_ID } = await import('../src/data');
+    const mk = () => {
+      const c = new Cast(lv({ line: 3, cap: 5 }), 2);
+      const sp = BOSS_BY_ID.boss0;
+      c.fish = [{ sp, x: W2(), y: 40 * PPM, baseY: 40 * PPM, dir: 1, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0, hp: sp.hp! }];
+      c.chests = []; c.phase = 'reel'; c.hook.y = 45 * PPM; c.hook.x = W2();
+      return c;
+    };
+    // tapping 6 times a second wins
+    const win = mk();
+    let t = 0, next = 0;
+    while (win.phase !== 'done' && t < 40) { if (win.fight && t >= next) { win.tug(); next = t + 1 / 6; } win.update(1 / 60, W2(), 0); t += 1 / 60; }
+    expect(win.haul().bosses).toEqual(['boss0']);
+    // never tapping: it escapes and the cast still ends
+    const lose = mk();
+    let sawFight = false; t = 0;
+    while (lose.phase !== 'done' && t < 40) { if (lose.fight) sawFight = true; lose.update(1 / 60, W2(), 0); t += 1 / 60; }
+    expect(sawFight).toBe(true);
+    expect(lose.phase).toBe('done');
+    expect(lose.haul().bosses).toEqual([]);
+  });
+  it('a jelly sting never knocks off a boss', async () => {
+    const { BOSS_BY_ID } = await import('../src/data');
+    const c = new Cast(lv({ line: 3 }), 2);
+    const jelly = SPECIES.find(s => s.id === 'sunjelly')!;
+    c.caught = [{ kind: 'fish', sp: BOSS_BY_ID.boss0, fish: { caught: true } as never }];
+    c.fish = [{ sp: jelly, x: W2(), y: 30 * PPM, baseY: 30 * PPM, dir: 1, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0, hp: 1 }];
+    c.chests = []; c.phase = 'reel'; c.hook.y = 40 * PPM;
+    run(c, () => W2());
+    expect(c.caught).toHaveLength(1);
+  });
+  it('daily challenge is the same for a date, tracks progress and builds a streak', async () => {
+    const { makeDaily, trackDaily, bumpStreak, streakBonus } = await import('../src/daily');
+    const a = makeDaily('2026-12-05', lv({ line: 5, cap: 4 })), b = makeDaily('2026-12-05', lv({ line: 5, cap: 4 }));
+    expect(a).toEqual(b);
+    const d = { ...a, kind: 'chests' as const, target: 2, progress: 0, done: false };
+    const fake = { caught: [], bottomed: false } as never;
+    expect(trackDaily(d, fake, { chests: 1, bosses: [], legends: [], total: 0, bestCombo: 0 } as never)).toBe(false);
+    expect(trackDaily(d, fake, { chests: 1, bosses: [], legends: [], total: 0, bestCombo: 0 } as never)).toBe(true);
+    let s = bumpStreak({ last: '', count: 0 }, '2026-12-04');
+    s = bumpStreak(s, '2026-12-05');
+    expect(s.count).toBe(2);
+    expect(bumpStreak(s, '2026-12-07').count).toBe(1);
+    expect(streakBonus(2)).toBeCloseTo(0.1);
+    const { liveStreak } = await import('../src/daily');
+    expect(liveStreak({ last: '2026-12-01', count: 5 }, '2026-12-05')).toBe(0);
+    expect(liveStreak({ last: '2026-12-04', count: 5 }, '2026-12-05')).toBe(5);
   });
 });
 

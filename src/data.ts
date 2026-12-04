@@ -22,6 +22,8 @@ export interface Species {
   weight: number; // spawn weight inside its zone
   hazard?: boolean; // jellies: turn the hook on the way down, sting on the way up
   legendary?: boolean;
+  boss?: boolean; // takes several hits on the way up; blocks the way down
+  hp?: number;
   blurb: string;
 }
 
@@ -109,6 +111,20 @@ export const SPECIES: Species[] = [
 ];
 
 export const SPECIES_BY_ID: Record<string, Species> = Object.fromEntries(SPECIES.map(s => [s.id, s]));
+// one boss per zone. Bosses guard the lower part of their zone and need several hooks to land.
+export const BOSSES: Species[] = [
+  { id: 'boss0', name: 'Reef Warden', zone: 0, value: 120, hp: 3, shape: 'round', len: 90, speed: 40, top: '#ff8a3d', belly: '#ffe2c4', accent: '#c2410c', boss: true, weight: 0, blurb: 'A puffer the size of a beach ball. Guards the coral like a bouncer.' },
+  { id: 'boss1', name: 'Kelp Kraken', zone: 1, value: 420, hp: 3, shape: 'squid', len: 120, speed: 45, top: '#2f9e5a', belly: '#bff7c8', accent: '#a6ff4d', boss: true, weight: 0, blurb: 'Eight arms, all of them tangled in kelp, all of them grumpy.' },
+  { id: 'boss2', name: 'Dusk Leviathan', zone: 2, value: 1200, hp: 4, shape: 'shark', len: 170, speed: 55, top: '#2b2a6e', belly: '#b9b4ff', accent: '#ff7ad9', glow: '#ff7ad9', boss: true, weight: 0, blurb: 'It patrols the shelf edge and does not like visitors.' },
+  { id: 'boss3', name: 'Gloom Gulper', zone: 3, value: 3000, hp: 4, shape: 'angler', len: 150, speed: 40, top: '#1a1428', belly: '#3a2a50', accent: '#ff5f8a', glow: '#ff5f8a', boss: true, weight: 0, blurb: 'Its lure has tricked a thousand fish. You are next on the list.' },
+  { id: 'boss4', name: 'Magma Maw', zone: 4, value: 7500, hp: 5, shape: 'shark', len: 180, speed: 55, top: '#3a0a0a', belly: '#ff6a2a', accent: '#ffcf3a', glow: '#ff6a2a', boss: true, weight: 0, blurb: 'Swims through the vents with lava for blood.' },
+  { id: 'boss5', name: 'Void Serpent', zone: 5, value: 19000, hp: 5, shape: 'eel', len: 260, speed: 60, top: '#1a0a30', belly: '#a060ff', accent: '#ff4ad0', glow: '#d07aff', boss: true, weight: 0, blurb: 'So long that its tail is still in yesterday.' },
+  { id: 'boss6', name: 'Tidelord Colossus', zone: 6, value: 48000, hp: 6, shape: 'angler', len: 210, speed: 45, top: '#0a2a2a', belly: '#3a8a7a', accent: '#ffd34d', glow: '#2ae0c0', boss: true, weight: 0, blurb: 'The Sunken City was built on its back. It wants it back.' },
+];
+export const BOSS_BY_ID: Record<string, Species> = Object.fromEntries(BOSSES.map(s => [s.id, s]));
+/** depth (m) a zone's boss swims at */
+export const bossDepth = (zi: number) => Math.min(1590, ZONES[zi].from + (ZONES[zi].to - ZONES[zi].from) * 0.7);
+
 export const DEX = SPECIES.filter(s => !s.hazard);
 
 // ---- upgrades ----
@@ -122,7 +138,7 @@ export interface Upgrade {
   desc: string;
 }
 
-export const BOATS = ['Driftwood Dinghy', 'Coral Skiff', 'Tide Trawler', 'Moonrunner', 'Leviathan Yacht'];
+export const BOATS = ['Driftwood Dinghy', 'Coral Skiff', 'Tide Trawler', 'Moonrunner', 'Leviathan Yacht', 'Aurora Cutter'];
 
 // late levels cost more: keeps early upgrades quick and the endgame long
 const late = (c: number[]) => c.map((v, i) => (i >= 4 ? Math.round((v * 1.8) / 50) * 50 : v));
@@ -130,24 +146,24 @@ const late = (c: number[]) => c.map((v, i) => (i >= 4 ? Math.round((v * 1.8) / 5
 export const UPGRADES: Upgrade[] = [
   { id: 'line', name: 'Line depth', icon: '🧵', values: [50, 80, 120, 170, 230, 310, 410, 530, 670, 830, 1010, 1200, 1400, 1600],
     costs: late([0, 30, 100, 260, 600, 1400, 2800, 5200, 9500, 17000, 30000, 52000, 85000, 130000]), label: v => `${v} m`, desc: 'How deep your hook can sink.' },
-  { id: 'cap', name: 'Hook size', icon: '🪝', values: [3, 4, 5, 6, 8, 10, 12, 15, 18, 22, 26],
-    costs: late([0, 20, 80, 220, 550, 1200, 2500, 5000, 9500, 18000, 32000]), label: v => `${v} fish`, desc: 'How many catches fit on the hook.' },
-  { id: 'reel', name: 'Reel speed', icon: '⚡', values: [1, 1.15, 1.3, 1.45, 1.6, 1.8, 2, 2.25, 2.5],
-    costs: late([0, 40, 150, 400, 1000, 2200, 4500, 9000, 16000]), label: v => `×${v.toFixed(2).replace(/0$/, '')}`, desc: 'Faster drop and faster reel-in.' },
-  { id: 'boat', name: 'Boat', icon: '⛵', values: [0, 0.1, 0.25, 0.4, 0.6],
-    costs: late([0, 400, 3000, 15000, 45000]), label: (v, l) => (v ? `${BOATS[l]} +${Math.round(v * 100)}%` : BOATS[l]), desc: 'Bigger boat, better prices at market.' },
-  { id: 'shield', name: 'Bubble shield', icon: '🫧', values: [0, 1, 2, 3],
-    costs: late([0, 250, 1500, 8000]), label: v => (v ? `${v} per cast` : 'None'), desc: 'Pops instead of turning your hook or letting a jelly sting.' },
-  { id: 'magnet', name: 'Lure magnet', icon: '🧲', values: [0, 8, 16, 26, 38],
-    costs: late([0, 150, 600, 2500, 9000]), label: v => (v ? `+${v} reach` : 'None'), desc: 'Grab fish from further away on the way up.' },
-  { id: 'lantern', name: 'Deep lantern', icon: '🏮', values: [0, 160, 220, 290, 380],
-    costs: late([0, 300, 1500, 6000, 20000]), label: v => (v ? `${v} glow` : 'None'), desc: 'Lights up the dark zones below 150 m.' },
+  { id: 'cap', name: 'Hook size', icon: '🪝', values: [3, 4, 5, 6, 8, 10, 12, 15, 18, 22, 26, 30, 35],
+    costs: late([0, 20, 80, 220, 550, 1200, 2500, 5000, 9500, 18000, 32000, 55000, 90000]), label: v => `${v} fish`, desc: 'How many catches fit on the hook.' },
+  { id: 'reel', name: 'Reel speed', icon: '⚡', values: [1, 1.15, 1.3, 1.45, 1.6, 1.8, 2, 2.25, 2.5, 2.8, 3.1],
+    costs: late([0, 40, 150, 400, 1000, 2200, 4500, 9000, 16000, 30000, 55000]), label: v => `×${v.toFixed(2).replace(/0$/, '')}`, desc: 'Faster drop and faster reel-in.' },
+  { id: 'boat', name: 'Boat', icon: '⛵', values: [0, 0.1, 0.25, 0.4, 0.6, 0.85],
+    costs: late([0, 400, 3000, 15000, 45000, 120000]), label: (v, l) => (v ? `${BOATS[l]} +${Math.round(v * 100)}%` : BOATS[l]), desc: 'Bigger boat, better prices at market.' },
+  { id: 'shield', name: 'Bubble shield', icon: '🫧', values: [0, 1, 2, 3, 4],
+    costs: late([0, 250, 1500, 8000, 30000]), label: v => (v ? `${v} per cast` : 'None'), desc: 'Pops instead of turning your hook or letting a jelly sting.' },
+  { id: 'magnet', name: 'Lure magnet', icon: '🧲', values: [0, 8, 16, 26, 38, 52],
+    costs: late([0, 150, 600, 2500, 9000, 30000]), label: v => (v ? `+${v} reach` : 'None'), desc: 'Grab fish from further away on the way up.' },
+  { id: 'lantern', name: 'Deep lantern', icon: '🏮', values: [0, 160, 220, 290, 380, 480],
+    costs: late([0, 300, 1500, 6000, 20000, 50000]), label: v => (v ? `${v} glow` : 'None'), desc: 'Lights up the dark zones below 150 m.' },
   { id: 'sonar', name: 'Sonar', icon: '📡', values: [0, 1, 2],
     costs: late([0, 800, 6000]), label: v => ['Off', 'Finds chests', 'Chests + legends'][v], desc: 'Arrows point to hidden treasure.' },
-  { id: 'bait', name: 'Glow bait', icon: '🪱', values: [0, 0.08, 0.16, 0.25, 0.35, 0.5],
-    costs: late([0, 200, 900, 4000, 14000, 40000]), label: v => (v ? `+${Math.round(v * 100)}% fish value` : 'None'), desc: 'Fancier bait, juicier fish. Every fish sells for more.' },
-  { id: 'charm', name: 'Lucky charm', icon: '🍀', values: [0, 1, 2, 3],
-    costs: late([0, 1200, 7000, 25000]), label: v => (v ? `Luck ${v}` : 'None'), desc: 'More treasure chests and legends.' },
+  { id: 'bait', name: 'Glow bait', icon: '🪱', values: [0, 0.08, 0.16, 0.25, 0.35, 0.5, 0.7],
+    costs: late([0, 200, 900, 4000, 14000, 40000, 90000]), label: v => (v ? `+${Math.round(v * 100)}% fish value` : 'None'), desc: 'Fancier bait, juicier fish. Every fish sells for more.' },
+  { id: 'charm', name: 'Lucky charm', icon: '🍀', values: [0, 1, 2, 3, 4],
+    costs: late([0, 1200, 7000, 25000, 70000]), label: v => (v ? `Luck ${v}` : 'None'), desc: 'More treasure chests and legends.' },
 ];
 
 export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map(u => [u.id, u])) as Record<Upgrade['id'], Upgrade>;

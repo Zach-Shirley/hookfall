@@ -29,14 +29,17 @@ function steer(c: Cast) {
 
 const lv = Object.fromEntries(UPGRADES.map(u => [u.id, 0])) as Levels;
 let coins = 0, casts = 0, seconds = 0;
+const defeated: string[] = [];
 const milestones: string[] = [];
 while (casts < 400) {
-  const c = new Cast(lv, casts * 7919 + 13);
+  const c = new Cast(lv, casts * 7919 + 13, defeated);
   let t = 0;
-  while (c.phase !== 'done' && t < 300) { c.update(1 / 30, steer(c), 0); t += 1 / 30; }
+  let tap = 0;
+  while (c.phase !== 'done' && t < 300) { if (c.fight && t >= tap) { c.tug(); tap = t + 1 / 5; } c.update(1 / 30, steer(c), 0); t += 1 / 30; }
   seconds += t + 6; // plus time in menus
   casts++;
   const h = c.haul();
+  for (const b of h.bosses) if (!defeated.includes(b)) defeated.push(b);
   coins += h.total;
   // buy cheapest affordable, repeatedly
   for (;;) {
@@ -49,4 +52,5 @@ while (casts < 400) {
   if (UPGRADES.every(u => lv[u.id] === u.values.length - 1)) break;
 }
 console.log(milestones.join('\n'));
+console.log(`bosses beaten: ${defeated.length}`);
 console.log(`casts to max: ${casts}, about ${Math.round(seconds / 60)} min of play`);

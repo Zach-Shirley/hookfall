@@ -55,6 +55,8 @@ html, body { margin: 0; height: 100%; background: #12040e; overflow: hidden; tou
 .btn small { font-size: 11px; font-weight: 700; opacity: 0.65; }
 .dot { position: absolute; top: 8px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { transform: scale(1.35); } }
+.btn.reel.tug { color: #2a0614; border: 0; background: linear-gradient(135deg, #ffe7a0, #ff8a7a 50%, #ff4d6d); box-shadow: 0 0 40px rgba(255, 77, 109, 0.6); animation: tugpulse 0.5s infinite; min-width: 240px; font-size: 18px; }
+@keyframes tugpulse { 50% { transform: scale(1.05); } }
 .btn.reel { min-width: 200px; display: flex; flex-direction: column; align-items: center; background: rgba(20, 6, 22, 0.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 
 /* ---------- overlays ---------- */
@@ -151,6 +153,25 @@ html, body { margin: 0; height: 100%; background: #12040e; overflow: hidden; tou
 .fly-coin { position: fixed; z-index: 20; width: 18px; height: 18px; margin: -9px; border-radius: 50%; pointer-events: none; transition: transform 0.6s cubic-bezier(0.5, -0.3, 0.7, 1), opacity 0.6s;
   background: radial-gradient(circle at 35% 30%, #fff3c4, #ffc93a 45%, #c27a10); box-shadow: 0 0 12px rgba(255, 200, 60, 0.8); }
 
+/* daily challenge */
+.daily { width: min(100%, 440px); padding: 10px 14px; border-radius: 18px; background: rgba(20, 6, 22, 0.66); border: 1px solid rgba(255, 209, 102, 0.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: flex; flex-direction: column; gap: 6px; box-shadow: 0 0 24px rgba(255, 209, 102, 0.1); }
+.daily:empty { display: none; }
+.daily.done { border-color: rgba(95, 242, 224, 0.4); }
+.daily-top { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.daily-top b { flex: 1; line-height: 1.3; }
+.streak { font-size: 12px; font-weight: 800; color: #ffb35a; white-space: nowrap; }
+.daily-row { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; }
+.daily-row span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.daily-row em { font-style: normal; color: var(--gold); }
+.daily-bar { flex: 1; display: block; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.daily-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ffd166, #ff4d6d); transition: width 0.5s; }
+.daily-sub { font-size: 12px; color: var(--muted); }
+.log-daily { width: 100%; margin-top: 4px; }
+.daily-mini { text-align: center; font-size: 13px; font-weight: 800; color: var(--muted); }
+.daily-pop { background: linear-gradient(90deg, rgba(95, 242, 224, 0.22), rgba(255, 209, 102, 0.14)); border-color: rgba(95, 242, 224, 0.5); }
+.dex-card.boss { border-color: rgba(255, 77, 109, 0.55); background: radial-gradient(circle at 50% 30%, rgba(255, 77, 109, 0.16), rgba(255, 255, 255, 0.04)); }
+.haul-list li.boss { background: linear-gradient(90deg, rgba(255, 77, 109, 0.24), rgba(255, 255, 255, 0.04)); border: 1px solid rgba(255, 77, 109, 0.45); }
+
 /* haul */
 .haul-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
 .haul-list li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); font-weight: 700; font-size: 14px; animation: slidein 0.35s both; }
@@ -182,4 +203,5 @@ html, body { margin: 0; height: 100%; background: #12040e; overflow: hidden; tou
   .logo { font-size: 40px; }
   .btn { padding: 9px 14px; min-height: 40px; }
   .dock-info { display: none; }
+  .daily { padding: 7px 12px; gap: 4px; }
 }

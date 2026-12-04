@@ -1,6 +1,6 @@
 // One cast: the hook drops (dodge everything), turns, then reels up (grab everything).
 // Pure logic with a seeded RNG so tests can drive it without a DOM.
-import { PPM, W, SPECIES, ZONES, zoneAt, value, type Levels, type Species } from './data';
+import { PPM, W, SPECIES, ZONES, BOSSES, bossDepth, zoneAt, value, type Levels, type Species } from './data';
 
 export function rng(seed: number) {
   let a = seed >>> 0;
@@ -25,15 +25,16 @@ export interface Fish {
   caught: boolean;
   calm: number; // seconds the hook ignores this fish (after a shield pop or a sting)
   flee: number; // seconds of panic speed
+  hp: number; // bosses: hooks still needed to land it
 }
 export interface Chest { x: number; y: number; value: number; gold: boolean; caught: boolean; phase: number }
 export type Catch = { kind: 'fish'; sp: Species; fish: Fish } | { kind: 'chest'; chest: Chest };
 export type Phase = 'drop' | 'turn' | 'reel' | 'done';
-export type EvType = 'combo' | 'bump' | 'shield' | 'bottom' | 'catch' | 'legend' | 'chest' | 'sting' | 'lost' | 'full' | 'zone' | 'turn';
+export type EvType = 'boss' | 'bosshit' | 'fight' | 'escape' | 'combo' | 'bump' | 'shield' | 'bottom' | 'catch' | 'legend' | 'chest' | 'sting' | 'lost' | 'full' | 'zone' | 'turn';
 export interface Ev { type: EvType; x: number; y: number; text?: string; sp?: Species }
 
-export interface HaulLine { name: string; count: number; each: number; total: number; legendary?: boolean; chest?: boolean; id?: string }
-export interface Haul { lines: HaulLine[]; base: number; baitBonus: number; comboBonus: number; bestCombo: number; bonus: number; total: number; deepest: number; fishCount: number; legends: string[]; chests: number }
+export interface HaulLine { name: string; count: number; each: number; total: number; legendary?: boolean; boss?: boolean; chest?: boolean; id?: string }
+export interface Haul { lines: HaulLine[]; base: number; baitBonus: number; comboBonus: number; bestCombo: number; bonus: number; total: number; deepest: number; fishCount: number; legends: string[]; bosses: string[]; chests: number }
 
 const HEIGHT: Record<Species['shape'], number> = { fish: 0.34, round: 0.78, eel: 0.16, ray: 0.62, angler: 0.62, squid: 0.4, shark: 0.28, jelly: 0.95 };
 export const DROP_SPEED = 300;
@@ -67,8 +68,11 @@ export class Cast {
   bestCombo = 0;
   lastCatchT = -9;
   comboBonus = 0;
+  bossWarned = new Set<Fish>();
+  /** boss fight in progress: tap to fill `got` up to `need` before `time` runs out */
+  fight: { f: Fish; need: number; got: number; time: number; max: number } | null = null;
 
-  constructor(public lv: Levels, seed: number) {
+  constructor(public lv: Levels, seed: number, public defeated: string[] = []) {
     this.rand = rng(seed);
     this.maxY = value(lv, 'line') * PPM;
     this.cap = value(lv, 'cap');
@@ -89,8 +93,8 @@ export class Cast {
   }
 
   private add(sp: Species, x: number, y: number, dir: 1 | -1) {
-    const scale = sp.legendary ? 1 : 0.88 + this.rand() * 0.24;
-    this.fish.push({ sp, x, y, baseY: y, dir, speed: sp.speed * (0.8 + this.rand() * 0.4), scale, phase: this.rand() * 6.28, caught: false, calm: 0, flee: 0 });
+    const scale = sp.legendary || sp.boss ? 1 : 0.88 + this.rand() * 0.24;
+    this.fish.push({ sp, x, y, baseY: y, dir, speed: sp.speed * (0.8 + this.rand() * 0.4), scale, phase: this.rand() * 6.28, caught: false, calm: 0, flee: 0, hp: sp.hp ?? 1 });
   }
 
   private spawn() {
@@ -117,6 +121,13 @@ export class Cast {
         this.add(sp, r() * W, (lo + r() * (hi - lo)) * PPM, r() < 0.5 ? 1 : -1);
       }
     });
+    // bosses: the deepest boss you haven't beaten always waits; beaten ones come back sometimes
+    const cands = ZONES.map((_, zi) => zi).filter(zi => bossDepth(zi) + 3 <= maxM);
+    const fresh = cands.filter(zi => !this.defeated.includes(BOSSES[zi].id));
+    const pickBoss: number[] = [];
+    if (fresh.length) pickBoss.push(Math.max(...fresh));
+    for (const zi of cands) if (!pickBoss.includes(zi) && this.defeated.includes(BOSSES[zi].id) && r() < 0.25 + this.luck * 0.05 && pickBoss.length < 2) pickBoss.push(zi);
+    for (const zi of pickBoss) this.add(BOSSES[zi], 60 + r() * (W - 120), bossDepth(zi) * PPM, r() < 0.5 ? 1 : -1);
     // treasure
     const chests = r() < 0.42 + this.luck * 0.12 ? (r() < 0.22 + this.luck * 0.1 ? 2 : 1) : 0;
     for (let i = 0; i < chests; i++) {
@@ -132,6 +143,12 @@ export class Cast {
   get shieldsMax() { return value(this.lv, 'shield'); }
 
   requestReel() { if (this.phase === 'drop') this.turn('turn'); }
+  /** one tap during a boss fight */
+  tug() {
+    if (!this.fight) return;
+    this.fight.got += 1;
+    this.events.push({ type: 'bosshit', x: this.fight.f.x, y: this.fight.f.y, sp: this.fight.f.sp });
+  }
 
   private turn(why: 'bump' | 'bottom' | 'turn') {
     this.phase = 'turn';
@@ -154,14 +171,14 @@ export class Cast {
     this.t += dt;
     // fish swim
     for (const f of this.fish) {
-      if (f.caught) continue;
+      if (f.caught || f === this.fight?.f) continue;
       f.calm = Math.max(0, f.calm - dt);
       f.flee = Math.max(0, f.flee - dt);
       const sp = f.speed * (f.flee > 0 ? 3 : 1);
       f.x += f.dir * sp * dt;
       f.phase += dt * (f.sp.shape === 'jelly' ? 1.6 : 3);
       f.y = f.baseY + Math.sin(f.phase * 0.5) * (f.sp.shape === 'jelly' ? 10 : 4);
-      if (f.sp.legendary) {
+      if (f.sp.legendary || f.sp.boss) {
         if ((f.x < 10 && f.dir < 0) || (f.x > W - 10 && f.dir > 0)) f.dir = (-f.dir) as 1 | -1;
       } else if (f.x < -90) f.x = W + 90; else if (f.x > W + 90) f.x = -90;
     }
@@ -179,6 +196,14 @@ export class Cast {
     if (z !== this.lastZone) {
       if (z > this.lastZone && this.phase === 'drop') this.events.push({ type: 'zone', x: this.hook.x, y: this.hook.y, text: ZONES[z].name });
       this.lastZone = z;
+    }
+
+    // warn when a boss is coming up below the hook
+    if (this.phase === 'drop') for (const f of this.fish) {
+      if (f.sp.boss && !f.caught && !this.bossWarned.has(f) && f.y > this.hook.y && f.y - this.hook.y < 520) {
+        this.bossWarned.add(f);
+        this.events.push({ type: 'boss', x: f.x, y: f.y, sp: f.sp, text: f.sp.name });
+      }
     }
 
     if (this.phase === 'drop') {
@@ -200,6 +225,25 @@ export class Cast {
     } else if (this.phase === 'turn') {
       this.turnT -= dt;
       if (this.turnT <= 0) this.phase = 'reel';
+    } else if (this.phase === 'reel' && this.fight) {
+      // boss fight: the boss thrashes sideways and drags the hook; taps reel it in, slack lets it recover
+      const fg = this.fight, f = fg.f;
+      fg.time -= dt;
+      fg.got = Math.max(0, fg.got - dt * 1.1);
+      f.x = Math.max(40, Math.min(W - 40, f.x + Math.sin(this.t * 2.6) * 130 * dt));
+      f.dir = Math.cos(this.t * 2.6) > 0 ? 1 : -1;
+      this.hook.x = f.x; this.hook.y = f.y + 4;
+      if (fg.got >= fg.need) {
+        this.fight = null;
+        f.caught = true;
+        this.caught.push({ kind: 'fish', sp: f.sp, fish: f });
+        this.events.push({ type: 'legend', x: f.x, y: f.y, sp: f.sp, text: `+${f.sp.value}` });
+        if (this.full) this.events.push({ type: 'full', x: this.hook.x, y: this.hook.y });
+      } else if (fg.time <= 0) {
+        this.fight = null;
+        f.calm = 999; f.flee = 3; f.dir = this.hook.x < W / 2 ? 1 : -1;
+        this.events.push({ type: 'escape', x: f.x, y: f.y, sp: f.sp, text: f.sp.name });
+      }
     } else if (this.phase === 'reel') {
       const speed = REEL_SPEED * this.reel * (this.full ? 2.2 : 1) * stunMul;
       this.hook.y -= speed * dt;
@@ -211,13 +255,21 @@ export class Cast {
             if (this.shields > 0) { this.shields--; f.flee = 1; this.events.push({ type: 'shield', x: this.hook.x, y: this.hook.y }); continue; }
             this.stun = 0.6;
             this.events.push({ type: 'sting', x: this.hook.x, y: this.hook.y });
-            const lost = this.caught.pop();
+            let li = this.caught.length - 1;
+            while (li >= 0) { const c = this.caught[li]; if (!(c.kind === 'fish' && c.sp.boss)) break; li--; } // a sting never costs you a boss
+            const lost = li >= 0 ? this.caught.splice(li, 1)[0] : undefined;
             if (lost) {
               if (lost.kind === 'fish') { lost.fish.caught = false; lost.fish.calm = 3; lost.fish.flee = 2; lost.fish.baseY = this.hook.y + 30; lost.fish.x = this.hook.x; }
               else { lost.chest.caught = false; lost.chest.y = this.hook.y + 40; }
               this.events.push({ type: 'lost', x: this.hook.x, y: this.hook.y, text: lost.kind === 'fish' ? lost.sp.name : 'Chest' });
             }
             continue;
+          }
+          if (f.sp.boss) {
+            const need = (f.sp.hp ?? 3) * 4;
+            this.fight = { f, need, got: 0, time: 6 + (f.sp.hp ?? 3) * 0.5, max: 6 + (f.sp.hp ?? 3) * 0.5 };
+            this.events.push({ type: 'fight', x: f.x, y: f.y, sp: f.sp, text: f.sp.name });
+            return;
           }
           f.caught = true;
           this.caught.push({ kind: 'fish', sp: f.sp, fish: f });
@@ -250,12 +302,14 @@ export class Cast {
   haul(): Haul {
     const map = new Map<string, HaulLine>();
     const legends: string[] = [];
+    const bosses: string[] = [];
     let chests = 0, fishCount = 0;
     for (const c of this.caught) {
       if (c.kind === 'fish') {
         fishCount++;
         if (c.sp.legendary) legends.push(c.sp.id);
-        const l = map.get(c.sp.id) || { name: c.sp.name, count: 0, each: c.sp.value, total: 0, legendary: c.sp.legendary, id: c.sp.id };
+        if (c.sp.boss) bosses.push(c.sp.id);
+        const l = map.get(c.sp.id) || { name: c.sp.name, count: 0, each: c.sp.value, total: 0, legendary: c.sp.legendary, boss: c.sp.boss, id: c.sp.id };
         l.count++; l.total += c.sp.value; map.set(c.sp.id, l);
       } else {
         chests++;
@@ -269,6 +323,6 @@ export class Cast {
     const baitBonus = Math.round(fishValue * this.bait);
     const comboBonus = this.comboBonus;
     const bonus = Math.round((base + baitBonus + comboBonus) * this.boat);
-    return { lines, base, baitBonus, comboBonus, bestCombo: this.bestCombo, bonus, total: base + baitBonus + comboBonus + bonus, deepest: Math.round(this.deepest / PPM), fishCount, legends, chests };
+    return { lines, base, baitBonus, comboBonus, bestCombo: this.bestCombo, bonus, total: base + baitBonus + comboBonus + bonus, deepest: Math.round(this.deepest / PPM), fishCount, legends, bosses, chests };
   }
 }

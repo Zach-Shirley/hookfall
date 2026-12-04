@@ -100,10 +100,11 @@ export class Renderer {
     ctx.translate(this.ox + sx, -top + sy);
     if (top < 0) this.drawSky(top);
     this.drawRays(top, bot);
+    this.drawCaustics(top);
     this.drawSnow(top);
     this.drawParallax(top, bot);
     if (cast) for (const c of cast.chests) if (!c.caught && c.y > top - 40 && c.y < bot + 40) this.drawChest(c, 1);
-    if (cast) for (const f of cast.fish) if (!f.caught && f.y > top - 120 && f.y < bot + 120) drawFish(ctx, f.sp, f.x, f.y, f.dir, f.phase, f.scale, false);
+    if (cast) for (const f of cast.fish) if (!f.caught && f.y > top - 200 && f.y < bot + 200) { drawFish(ctx, f.sp, f.x, f.y, f.dir, f.phase, f.scale, false); if (f.sp.boss) this.bossHud(f); }
     this.drawWalls(top, bot);
     if (bot > FLOOR - 200) this.drawFloor();
     const hook = cast ? cast.hook : { x: W / 2 + 64, y: 26 + Math.sin(this.t * 1.6) * 3 };
@@ -144,6 +145,7 @@ export class Renderer {
     ctx.restore();
 
     if (cast) this.drawRuler(top, cast);
+    if (cast?.fight) this.drawFight(cast);
     if (cast && opts.sonar > 0) this.drawSonar(cast, top, bot, opts.sonar);
     this.drawVignette();
     // full-screen flashes
@@ -458,21 +460,22 @@ export class Renderer {
     const lvl = this.boatLevel;
     const bx = W / 2, by = Math.sin(this.t * 1.3) * 2;
     ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.sin(this.t * 1.1) * 0.025);
-    const len = [70, 82, 96, 108, 122][lvl];
-    const hullCols = [['#7a4a2a', '#3e2414'], ['#d8584a', '#7a1e24'], ['#2a6f8a', '#123a4e'], ['#2a2440', '#120e22'], ['#f2efe8', '#8a8a96']][lvl];
+    const len = [70, 82, 96, 108, 122, 134][lvl];
+    const hullCols = [['#7a4a2a', '#3e2414'], ['#d8584a', '#7a1e24'], ['#2a6f8a', '#123a4e'], ['#2a2440', '#120e22'], ['#f2efe8', '#8a8a96'], ['#1e3a5a', '#0a1428']][lvl];
     // reflection
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0, 6, len * 0.55, 6, 0, 0, TAU); ctx.fill();
     // cabin for bigger boats
     if (lvl >= 2) {
-      ctx.fillStyle = lvl === 4 ? '#d9d5cc' : '#e8dcc8';
+      ctx.fillStyle = lvl === 5 ? '#c8e8f0' : lvl === 4 ? '#d9d5cc' : '#e8dcc8';
       rr(ctx, -len * 0.42, -30, len * 0.36, 22, 6); ctx.fill();
       ctx.fillStyle = '#ffcf7a';
       for (let i = 0; i < 2 + (lvl > 2 ? 1 : 0); i++) { rr(ctx, -len * 0.39 + i * 11, -25, 7, 7, 2); ctx.fill(); }
       if (lvl >= 3) { ctx.fillStyle = '#e04a5a'; rr(ctx, -len * 0.3, -40, 6, 12, 2); ctx.fill(); }
     }
-    if (lvl === 1 || lvl === 4) {
+    if (lvl === 1 || lvl >= 4) {
       ctx.strokeStyle = '#d8cbb0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-len * 0.1, -10); ctx.lineTo(-len * 0.1, -70); ctx.stroke();
-      ctx.fillStyle = lvl === 4 ? 'rgba(255,240,230,0.9)' : 'rgba(255,220,200,0.85)';
+      if (lvl === 5) { const sg = ctx.createLinearGradient(0, -68, 0, -14); sg.addColorStop(0, 'rgba(95,242,224,0.95)'); sg.addColorStop(0.5, 'rgba(160,120,255,0.9)'); sg.addColorStop(1, 'rgba(255,120,180,0.9)'); ctx.fillStyle = sg; }
+      else ctx.fillStyle = lvl === 4 ? 'rgba(255,240,230,0.9)' : 'rgba(255,220,200,0.85)';
       ctx.beginPath(); ctx.moveTo(-len * 0.1 - 2, -68); ctx.quadraticCurveTo(-len * 0.45, -40, -len * 0.1 - 2, -14); ctx.closePath(); ctx.fill();
     }
     // hull
@@ -552,6 +555,49 @@ export class Renderer {
   }
 
   // metre marks on the left edge so you always know how deep you are
+  private bossHud(f: Fish) {
+    const { ctx } = this;
+    const y = f.y - f.sp.len * 0.42 - 18;
+    ctx.font = '900 11px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(10,0,10,0.55)'; rr(ctx, f.x - 62, y - 11, 124, 18, 9); ctx.fill();
+    ctx.fillStyle = '#ffd6dc'; ctx.fillText(`♛ ${f.sp.name.toUpperCase()}`, f.x, y + 2);
+  }
+
+  // tug-of-war meter for a boss fight, in screen space
+  private drawFight(cast: Cast) {
+    const fg = cast.fight!, { ctx } = this;
+    const w = Math.min(320, this.VW - 40), x = (this.VW - w) / 2, y = 78;
+    const k = Math.min(1, fg.got / fg.need), tk = Math.max(0, fg.time / fg.max);
+    ctx.fillStyle = 'rgba(20,4,16,0.75)'; rr(ctx, x - 10, y - 26, w + 20, 58, 18); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,77,109,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.font = '900 14px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff'; ctx.fillText(`♛ ${fg.f.sp.name}`, this.VW / 2, y - 8);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; rr(ctx, x, y, w, 14, 7); ctx.fill();
+    const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#5ff2e0'); g.addColorStop(1, '#ffd166');
+    ctx.fillStyle = g; rr(ctx, x, y, Math.max(14, w * k), 14, 7); ctx.fill();
+    ctx.fillStyle = tk < 0.3 ? '#ff4d6d' : 'rgba(255,214,220,0.8)'; rr(ctx, x, y + 19, w * tk, 4, 2); ctx.fill();
+  }
+
+  // shifting sunlight patterns near the surface
+  private drawCaustics(top: number) {
+    if (top > 90 * PPM) return;
+    const { ctx } = this;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (let i = 0; i < 14; i++) {
+      const y0 = top + ((i * 97 + this.t * 6) % (this.VH + 100)) - 50;
+      if (y0 < 4) continue;
+      const fade = Math.max(0, 1 - y0 / (90 * PPM));
+      ctx.strokeStyle = `rgba(200,255,250,${0.07 * fade})`;
+      ctx.beginPath();
+      for (let x = -this.ox; x <= W + this.ox; x += 18) {
+        const yy = y0 + Math.sin(x / 37 + this.t * 1.3 + i) * 7 + Math.sin(x / 13 - this.t * 2 + i * 2) * 3;
+        if (x === -this.ox) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawRuler(top: number, cast: Cast) {
     const { ctx } = this;
     const step = 50 * PPM;
@@ -578,6 +624,7 @@ export class Renderer {
     const targets: { x: number; y: number; icon: string; color: string }[] = [];
     for (const c of cast.chests) if (!c.caught) targets.push({ x: c.x, y: c.y, icon: '◆', color: '#ffd166' });
     if (level >= 2) for (const f of cast.fish) if (!f.caught && f.sp.legendary) targets.push({ x: f.x, y: f.y, icon: '★', color: '#ff9aff' });
+    for (const f of cast.fish) if (!f.caught && f.sp.boss) targets.push({ x: f.x, y: f.y, icon: '♛', color: '#ff4d6d' });
     ctx.font = '800 14px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center';
     for (const tg of targets) {
       if (tg.y > top + 30 && tg.y < bot - 30) continue;
@@ -615,6 +662,12 @@ export function drawFish(ctx: Ctx, sp: Species, x: number, y: number, dir: numbe
   ctx.translate(x, y);
   if (sp.shape === 'jelly') ctx.scale(scale, scale); else ctx.scale(dir * scale, scale);
   if (glowOnly) { glowBits(ctx, sp, L, phase); ctx.restore(); return; }
+  if (sp.boss) {
+    const pulse = 0.3 + 0.12 * Math.sin(phase * 2);
+    const a = ctx.createRadialGradient(0, 0, L * 0.1, 0, 0, L * 0.85);
+    a.addColorStop(0, rgba('#ff2a4a', pulse)); a.addColorStop(1, rgba('#ff2a4a', 0));
+    ctx.fillStyle = a; ctx.fillRect(-L, -L, L * 2, L * 2);
+  }
   if (sp.legendary) {
     const a = ctx.createRadialGradient(0, 0, L * 0.1, 0, 0, L * 0.9);
     a.addColorStop(0, rgba(sp.accent, 0.4)); a.addColorStop(1, rgba(sp.accent, 0));
@@ -637,6 +690,16 @@ export function drawFish(ctx: Ctx, sp: Species, x: number, y: number, dir: numbe
     case 'squid': squidBody(ctx, sp, L, body, phase); break;
     case 'shark': sharkBody(ctx, sp, L, body, wag); break;
     case 'jelly': jellyBody(ctx, sp, L, phase); break;
+  }
+  if (sp.boss) {
+    // a crown and an angry brow so it reads as the boss at a glance
+    const hy = sp.shape === 'eel' ? -L * 0.09 : sp.shape === 'shark' ? -L * 0.16 : sp.shape === 'squid' ? -L * 0.2 : -L * 0.36;
+    const hx = sp.shape === 'eel' ? L * 0.4 : sp.shape === 'squid' ? L * 0.2 : L * 0.12;
+    ctx.save(); ctx.translate(hx, hy - 4);
+    ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = '#8a5a00'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(-11, -9); ctx.lineTo(-5, -4); ctx.lineTo(0, -12); ctx.lineTo(5, -4); ctx.lineTo(11, -9); ctx.lineTo(11, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff4d6d'; ctx.beginPath(); ctx.arc(0, -4, 1.8, 0, TAU); ctx.fill();
+    ctx.restore();
   }
   ctx.restore();
 }

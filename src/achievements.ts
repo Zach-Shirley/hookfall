@@ -1,5 +1,5 @@
 // Logbook achievements: each pays coins once, the first time it is earned.
-import { DEX, ZONES, UPGRADES } from './data';
+import { DEX, ZONES, UPGRADES, BOSSES } from './data';
 import type { Save } from './save';
 
 export interface Achievement { id: string; name: string; desc: string; reward: number; progress: (s: Save) => [number, number] }
@@ -22,6 +22,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'haul_25000', name: 'Massive haul', desc: 'Sell 25,000 coins in one cast', reward: 10000, progress: s => [s.stats.bestHaul, 25000] },
   { id: 'legend_1', name: 'Legend hunter', desc: 'Catch a legendary fish', reward: 500, progress: s => [legends.filter(l => s.dex[l.id]).length, 1] },
   { id: 'legend_all', name: 'Myth collector', desc: `Catch all ${legends.length} legendaries`, reward: 50000, progress: s => [legends.filter(l => s.dex[l.id]).length, legends.length] },
+  { id: 'boss_1', name: 'Boss fight', desc: 'Land your first boss fish', reward: 300, progress: s => [Object.keys(s.bosses).length, 1] },
+  { id: 'boss_all', name: 'Ocean champion', desc: `Land all ${BOSSES.length} bosses`, reward: 80000, progress: s => [Object.keys(s.bosses).length, BOSSES.length] },
+  { id: 'daily_3', name: 'Regular', desc: 'Finish daily challenges 3 days in a row', reward: 1500, progress: s => [s.streak.count, 3] },
   { id: 'zone_full', name: 'Zone complete', desc: 'Find every species in one zone', reward: 1000, progress: s => [Math.floor(zoneDone(s) * 100), 100] },
   { id: 'dex_all', name: 'Ocean complete', desc: `Find all ${DEX.length} species`, reward: 100000, progress: s => [DEX.filter(x => s.dex[x.id]).length, DEX.length] },
   { id: 'max_all', name: 'Fully rigged', desc: 'Max out every upgrade', reward: 20000, progress: s => [UPGRADES.filter(u => s.lv[u.id] === u.values.length - 1).length, UPGRADES.length] },

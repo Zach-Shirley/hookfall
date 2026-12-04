@@ -85,7 +85,7 @@ function noise(t: number, vol: number, dur: number, freq: number, type: BiquadFi
   n.connect(f).connect(g).connect(bus); n.start(t);
 }
 
-export type Sfx = 'cast' | 'splash' | 'bump' | 'shield' | 'bottom' | 'catch' | 'legend' | 'chest' | 'sting' | 'full' | 'sell' | 'buy' | 'deny' | 'click' | 'zone' | 'new';
+export type Sfx = 'cast' | 'splash' | 'bump' | 'shield' | 'bottom' | 'catch' | 'legend' | 'chest' | 'sting' | 'full' | 'sell' | 'buy' | 'deny' | 'click' | 'zone' | 'new' | 'boss' | 'bosshit' | 'bossdown' | 'daily' | 'whoosh' | 'tug';
 const CATCH = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96];
 export function sfx(kind: Sfx, n = 0) {
   const c = ensure(); if (!c || !prefs.sfx) return;
@@ -106,6 +106,12 @@ export function sfx(kind: Sfx, n = 0) {
     case 'deny': tone(sfxBus, t, 220, 0.08, 0.2, 'triangle', 160); break;
     case 'click': mallet(sfxBus, t, mtof(86), 0.06, 0.2); break;
     case 'zone': pad(t, mtof(55), 0.05, 2.2); pad(t, mtof(62), 0.04, 2.2); break;
+    case 'boss': tone(sfxBus, t, 55, 0.25, 1.4, 'sawtooth', 40); tone(sfxBus, t, 82, 0.12, 1.2, 'triangle', 60); noise(t, 0.12, 1.2, 180, 'lowpass'); [62, 61, 62, 58].forEach((m, i) => tone(sfxBus, t + 0.25 + i * 0.22, mtof(m - 12), 0.08, 0.3, 'square')); break;
+    case 'bosshit': tone(sfxBus, t, 130, 0.25, 0.3, 'sine', 50); noise(t, 0.14, 0.2, 700); tone(sfxBus, t + 0.02, 900, 0.05, 0.15, 'triangle', 500); break;
+    case 'bossdown': noise(t, 0.2, 0.8, 300, 'lowpass'); [60, 64, 67, 72, 76, 79, 84, 88].forEach((m, i) => mallet(sfxBus, t + 0.1 + i * 0.07, mtof(m), 0.12, 1.4)); tone(sfxBus, t + 0.1, mtof(36), 0.2, 1.6, 'triangle'); break;
+    case 'daily': [72, 76, 79, 84].forEach((m, i) => mallet(sfxBus, t + i * 0.09, mtof(m), 0.1, 0.9)); [84, 88, 91].forEach(m => mallet(sfxBus, t + 0.4, mtof(m), 0.06, 1.4)); break;
+    case 'tug': tone(sfxBus, t, 220 + Math.random() * 60, 0.07, 0.08, 'triangle', 160); break;
+    case 'whoosh': noise(t, 0.06, 0.35, 1200, 'bandpass'); break;
     case 'new': [79, 83, 86, 91].forEach((m, i) => mallet(sfxBus, t + i * 0.08, mtof(m), 0.09, 0.7)); break;
   }
 }

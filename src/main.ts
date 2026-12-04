@@ -1,11 +1,12 @@
 import './style.css';
-import { PPM, W, ZONES, DEX, SPECIES, UPGRADES, UPGRADE_BY_ID, BOATS, value, zoneAt, type Species } from './data';
+import { PPM, W, ZONES, DEX, SPECIES, BOSSES, bossDepth, UPGRADES, UPGRADE_BY_ID, BOATS, value, zoneAt, type Species } from './data';
 const lineMaxed = () => save.lv.line >= UPGRADE_BY_ID.line.values.length - 1;
 import { Cast, type Haul } from './engine';
 import { Renderer, drawFish } from './render';
 import { load, persist, buy, nextCost, wipe, fresh, type Save } from './save';
 import * as audio from './audio';
 import { ACHIEVEMENTS, checkAchievements } from './achievements';
+import { today, makeDaily, describe, trackDaily, bumpStreak, streakBonus, liveStreak } from './daily';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('scene');
@@ -61,7 +62,24 @@ function refreshDock() {
   const line = value(save.lv, 'line');
   $('dock-info').textContent = `${BOATS[save.lv.boat]} · line ${line} m · hook holds ${value(save.lv, 'cap')}`;
   R.boatLevel = save.lv.boat;
+  renderDaily();
 }
+function ensureDaily() {
+  const d = today();
+  if (!save.daily || save.daily.date !== d) { save.daily = makeDaily(d, save.lv); persist(save); }
+  return save.daily;
+}
+function dailyHtml() {
+  const d = ensureDaily();
+  const pct = Math.round((d.progress / d.target) * 100);
+  const live = liveStreak(save.streak, d.date);
+  const reward = Math.round(d.reward * (1 + streakBonus(d.done ? live : live + 1)));
+  const streak = live > 0 ? `<span class="streak">🔥 ${live} day${live > 1 ? 's' : ''}</span>` : '';
+  return d.done
+    ? `<div class="daily-top"><b>✅ Daily challenge done</b>${streak}</div><span class="daily-sub">New challenge tomorrow. Keep the streak going!</span>`
+    : `<div class="daily-top"><b>🎯 Daily: ${describe(d)}</b>${streak}</div><div class="daily-row"><i class="daily-bar"><i style="width:${pct}%"></i></i><span>${fmt(d.progress)}/${fmt(d.target)}</span><em>+${fmt(reward)}</em></div>`;
+}
+function renderDaily() { const el = $('daily'); el.innerHTML = dailyHtml(); el.classList.toggle('done', !!save.daily?.done); }
 function renderTitle() {
   $('play').textContent = save.casts > 0 ? 'Continue fishing' : 'Start fishing';
   const found = DEX.filter(s => save.dex[s.id]).length;
@@ -75,11 +93,12 @@ function renderTitle() {
 function startCast() {
   audio.unlock();
   if (!save.seenHow) { save.seenHow = true; persist(save); returnTo = 'dock'; show('how'); pendingCast = true; return; }
-  cast = new Cast(save.lv, (Date.now() ^ (save.casts * 2654435761)) >>> 0);
+  cast = new Cast(save.lv, (Date.now() ^ (save.casts * 2654435761)) >>> 0, Object.keys(save.bosses));
   cast.hook.x = W / 2 + 54;
   steerX = null;
   R.splash(cast.hook.x);
   audio.sfx('cast'); setTimeout(() => audio.sfx('splash'), 120);
+  fightUi(false); tugs = 0;
   $('hint').style.opacity = save.casts < 3 ? '1' : '0';
   $('hint').textContent = 'Dodge on the way down! Steer: drag, mouse or ← →';
   $('reel-btn').hidden = false;
@@ -99,6 +118,14 @@ function finishCast() {
   save.deepest = Math.max(save.deepest, h.deepest);
   save.stats.fish += h.fishCount; save.stats.legends += h.legends.length;
   save.stats.bestHaul = Math.max(save.stats.bestHaul, h.total); save.stats.bestCombo = Math.max(save.stats.bestCombo, h.bestCombo);
+  for (const b of h.bosses) save.bosses[b] = (save.bosses[b] || 0) + 1;
+  const daily = ensureDaily();
+  let dailyPaid = 0;
+  if (trackDaily(daily, cast, h)) {
+    save.streak = bumpStreak(save.streak, daily.date);
+    dailyPaid = Math.round(daily.reward * (1 + streakBonus(save.streak.count)));
+    save.coins += dailyPaid; save.earned += dailyPaid;
+  }
   const earnedAch = checkAchievements(save);
   persist(save);
   if (h.total > 0) setTimeout(() => flyCoins(Math.min(14, 3 + Math.floor(Math.log2(h.total + 1)))), 200);
@@ -112,8 +139,8 @@ function finishCast() {
   h.lines.forEach((l, i) => {
     const li = document.createElement('li');
     li.style.animationDelay = `${i * 60}ms`;
-    if (l.legendary) li.className = 'legend'; else if (l.chest) li.className = 'chest';
-    const icon = l.chest ? '🧰' : l.legendary ? '★' : '🐟';
+    if (l.boss) li.className = 'boss'; else if (l.legendary) li.className = 'legend'; else if (l.chest) li.className = 'chest';
+    const icon = l.chest ? '🧰' : l.boss ? '👑' : l.legendary ? '★' : '🐟';
     const isNew = l.id && newIds.includes(l.id) ? '<span class="new">NEW</span>' : '';
     li.innerHTML = `<span>${icon}</span><span class="n">${l.name}${l.count > 1 ? ` ×${l.count}` : ''}</span>${isNew}<span class="v">+${fmt(l.total)}</span>`;
     list.appendChild(li);
@@ -126,14 +153,16 @@ function finishCast() {
   countUp($('haul-num'), h.total);
   const achBox = $('haul-ach'); achBox.innerHTML = '';
   for (const a of earnedAch) { const d = document.createElement('div'); d.className = 'ach-pop'; d.innerHTML = `🏆 <b>${a.name}</b><span>+${fmt(a.reward)}</span>`; achBox.appendChild(d); }
-  if (earnedAch.length) setTimeout(() => audio.sfx('legend'), 500);
+  if (dailyPaid) { const d = document.createElement('div'); d.className = 'ach-pop daily-pop'; d.innerHTML = `🎯 <b>Daily challenge done!${save.streak.count > 1 ? ` 🔥${save.streak.count}` : ''}</b><span>+${fmt(dailyPaid)}</span>`; achBox.prepend(d); }
+  else if (!daily.done) { const d = document.createElement('div'); d.className = 'daily-mini'; d.textContent = `🎯 Daily: ${fmt(daily.progress)}/${fmt(daily.target)}`; achBox.appendChild(d); }
+  if (earnedAch.length || dailyPaid) setTimeout(() => audio.sfx('daily'), 500);
   const notes: string[] = [];
   if (h.deepest > prevDeep && save.casts > 1) notes.push(`New depth record: ${h.deepest} m!`);
   else if (cast.bottomed && !lineMaxed()) notes.push(`Your line ran out at ${h.deepest} m. Buy Line depth in the shop to go deeper.`);
   else notes.push(`Reached ${h.deepest} m of ${value(save.lv, 'line')} m.`);
   if (newIds.length) notes.push(`${newIds.length} new for the Fishdex.`);
   $('haul-note').textContent = notes.join(' ');
-  $('haul-title').textContent = h.legends.length ? 'Legendary haul!' : h.total >= 1000 ? 'Huge haul!' : h.fishCount === 0 && !h.chests ? 'Empty hook' : 'Your haul';
+  $('haul-title').textContent = h.bosses.length ? 'Boss haul!' : h.legends.length ? 'Legendary haul!' : h.total >= 1000 ? 'Huge haul!' : h.fishCount === 0 && !h.chests ? 'Empty hook' : 'Your haul';
   $('haul-shop').innerHTML = anyAffordable() ? 'Shop <span style="color:var(--gold)">●</span>' : 'Shop';
   cast = null;
   setTimeout(() => { if (screen === 'cast') show('haul'); }, 650);
@@ -170,7 +199,12 @@ function handleEvents() {
       case 'bottom': audio.sfx('bottom'); R.ring(e.x, e.y, '#5ff2e0', 40); toast(!lineMaxed() ? 'End of the line! Buy Line depth to go deeper' : 'End of the line!'); turnedUi(); break;
       case 'shield': audio.sfx('shield'); R.ring(e.x, e.y, '#a0f0ff', 30); R.bubbles(e.x, e.y, 8); toast('Shield popped!'); break;
       case 'catch': audio.sfx('catch', cast.caught.length - 1); R.text(e.x, e.y - 10, e.text!); R.sparks(e.x, e.y, e.sp!.accent, 8); newCheck(e.sp!); break;
-      case 'legend': audio.sfx('legend'); R.text(e.x, e.y - 14, e.text!, '#fff3b0', 24); R.sparks(e.x, e.y, '#ffd166', 30); R.flash('#ffd166'); R.shake = 6; banner(e.sp!.name, 'Legendary catch'); break;
+      case 'boss': audio.sfx('boss'); R.shake = 6; banner(e.text!, 'Boss ahead · dodge it!'); break;
+      case 'fight': audio.sfx('boss'); R.shake = 10; R.flash('#ff4d6d'); banner('TAP! TAP! TAP!', `${e.text} is on the line`); fightUi(true); break;
+      case 'bosshit': { tugs++; audio.sfx(tugs % 4 === 0 ? 'bosshit' : 'tug'); R.shake = Math.max(R.shake, 3); if (tugs % 3 === 0) R.sparks(e.x, e.y, e.sp!.accent, 6); R.bubbles(e.x, e.y, 2); break; }
+      case 'escape': audio.sfx('deny'); toast(`${e.text} broke free!`); fightUi(false); break;
+      case 'legend': if (e.sp!.boss) { fightUi(false); audio.sfx('bossdown'); R.text(e.x, e.y - 14, e.text!, '#fff3b0', 26); R.sparks(e.x, e.y, '#ff4d6d', 40); R.sparks(e.x, e.y, '#ffd166', 30); R.flash('#ff4d6d'); R.shake = 12; banner(e.sp!.name, 'Boss landed!'); break; }
+        audio.sfx('legend'); R.text(e.x, e.y - 14, e.text!, '#fff3b0', 24); R.sparks(e.x, e.y, '#ffd166', 30); R.flash('#ffd166'); R.shake = 6; banner(e.sp!.name, 'Legendary catch'); break;
       case 'chest': audio.sfx('chest'); R.text(e.x, e.y - 14, e.text!, '#ffd166', 22); R.sparks(e.x, e.y, '#ffd166', 20); banner('Treasure!', 'Chest hooked'); break;
       case 'sting': audio.sfx('sting'); R.flash('#ff4d6d'); R.shake = 10; R.ring(e.x, e.y, '#ff4d6d', 36); break;
       case 'lost': R.text(e.x, e.y + 20, `${e.text} got away!`, '#ff8aa0', 15); toast(`Stung! ${e.text} got away`); break;
@@ -180,6 +214,15 @@ function handleEvents() {
     }
   }
   cast.events.length = 0;
+}
+let tugs = 0;
+function fightUi(on: boolean) {
+  const b = $('reel-btn');
+  b.hidden = !on;
+  b.classList.toggle('tug', on);
+  b.innerHTML = on ? 'TAP to reel it in!<small>Space · tap anywhere</small>' : '⤒ Reel up<small>Space</small>';
+  $('hint').style.opacity = on ? '1' : '0';
+  $('hint').textContent = on ? 'Tap as fast as you can before time runs out!' : '';
 }
 function turnedUi() {
   $('reel-btn').hidden = true;
@@ -248,11 +291,11 @@ function setTab(t: 'dex' | 'log') {
 function renderLog() {
   const s = save.stats;
   const rec = [
-    ['Casts', fmt(save.casts)], ['Deepest', `${save.deepest} m`], ['Fish caught', fmt(s.fish)], ['Legendaries', fmt(s.legends)],
+    ['Bosses', `${Object.keys(save.bosses).length}/${BOSSES.length}`], ['Deepest', `${save.deepest} m`], ['Fish caught', fmt(s.fish)], ['Legendaries', fmt(s.legends)],
     ['Chests', fmt(save.chests)], ['Best haul', fmt(s.bestHaul)], ['Best combo', `×${s.bestCombo}`], ['Coins earned', fmt(save.earned)],
   ];
   const done = ACHIEVEMENTS.filter(a => save.ach.includes(a.id)).length;
-  let html = `<div class="records-grid">${rec.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+  let html = `<div class="daily log-daily${save.daily?.done ? ' done' : ''}">${dailyHtml()}</div><div class="records-grid">${rec.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
   html += `<div class="dex-zone"><span>Achievements</span><span>${done}/${ACHIEVEMENTS.length}</span></div><div class="ach-list">`;
   for (const a of ACHIEVEMENTS) {
     const got = save.ach.includes(a.id);
@@ -270,7 +313,7 @@ function renderDex() {
   $('dex-count').textContent = `${found}/${DEX.length} found`;
   const list = $('dex-list'); list.innerHTML = '';
   ZONES.forEach((z, zi) => {
-    const species = DEX.filter(s => s.zone === zi);
+    const species = [...DEX.filter(s => s.zone === zi), BOSSES[zi]];
     const got = species.filter(s => save.dex[s.id]).length;
     const h = document.createElement('div'); h.className = 'dex-zone';
     h.innerHTML = `<span>${z.name} · ${z.from}–${z.to} m</span><span>${got}/${species.length}</span>`;
@@ -279,13 +322,14 @@ function renderDex() {
     for (const sp of species) {
       const n = save.dex[sp.id] || 0;
       const card = document.createElement('div');
-      card.className = `dex-card${sp.legendary ? ' legend' : ''}${n ? '' : ' unknown'}`;
+      card.className = `dex-card${sp.legendary ? ' legend' : ''}${sp.boss ? ' boss' : ''}${n ? '' : ' unknown'}`;
       const c = document.createElement('canvas'); c.width = 232; c.height = 128;
       paintDexFish(c, sp, n > 0);
       card.appendChild(c);
       const info = document.createElement('div');
       info.innerHTML = n
-        ? `<b>${sp.legendary ? '★ ' : ''}${sp.name}</b><br><span>${fmt(sp.value)} coins · caught ${n}</span><p>${sp.blurb}</p>`
+        ? `<b>${sp.boss ? '👑 ' : sp.legendary ? '★ ' : ''}${sp.name}</b><br><span>${fmt(sp.value)} coins · ${sp.boss ? 'landed' : 'caught'} ${n}</span><p>${sp.blurb}</p>`
+        : sp.boss ? `<b>👑 Boss</b><br><span>Guards ${Math.round(bossDepth(zi))} m · win the tap fight to land it</span>`
         : `<b>${sp.legendary ? '★ ???' : '???'}</b><br><span>${sp.legendary ? 'Legendary · very rare' : 'Not caught yet'}</span>`;
       card.appendChild(info);
       grid.appendChild(card);
@@ -310,7 +354,7 @@ window.addEventListener('keydown', e => {
   if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = true; steerX = null; }
   else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = true; steerX = null; }
   else if (k === ' ' || k === 'ArrowUp' || k === 'w' || k === 'W') {
-    if (screen === 'cast' && cast && !paused) { e.preventDefault(); cast.requestReel(); }
+    if (screen === 'cast' && cast && !paused) { e.preventDefault(); if (e.repeat && cast.fight) return; if (cast.fight) cast.tug(); else cast.requestReel(); }
     else if ((screen === 'dock' || screen === 'haul') && k === ' ') { e.preventDefault(); if (screen === 'haul') show('dock'); startCast(); }
     else return;
   } else if (k === 'Enter' && screen === 'dock') { e.preventDefault(); startCast(); }
@@ -329,7 +373,7 @@ window.addEventListener('keyup', e => {
 });
 window.addEventListener('blur', () => { keys.left = keys.right = false; if (screen === 'cast') pause(); });
 let touching = false;
-canvas.addEventListener('pointerdown', e => { touching = true; steerX = R.toWorldX(e.clientX); canvas.setPointerCapture?.(e.pointerId); });
+canvas.addEventListener('pointerdown', e => { if (cast?.fight && !paused) { cast.tug(); return; } touching = true; steerX = R.toWorldX(e.clientX); canvas.setPointerCapture?.(e.pointerId); });
 canvas.addEventListener('pointermove', e => { if (touching || e.pointerType === 'mouse') steerX = R.toWorldX(e.clientX); });
 const up = () => { touching = false; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
@@ -352,7 +396,7 @@ $('tab-dex').onclick = () => setTab('dex');
 $('tab-log').onclick = () => setTab('log');
 $('haul-cast').onclick = () => { show('dock'); startCast(); };
 $('haul-shop').onclick = () => show('shop');
-$('reel-btn').onclick = () => cast?.requestReel();
+$('reel-btn').onclick = () => { if (cast?.fight) cast.tug(); else cast?.requestReel(); };
 $('pause').onclick = pause;
 $('resume').onclick = resume;
 $('quit').onclick = () => { cast = null; paused = false; audio.setDepth(0); toast('Line cut. Nothing sold.'); show('dock'); };
