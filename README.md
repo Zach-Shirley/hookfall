@@ -30,12 +30,14 @@ Keys: Space or Enter casts, Space or ↑ reels up, ← → steer, S opens the sh
 
 ## What's in it
 
-- **Six depth zones**, each with its own water colour, canyon walls, decorations and fish: Sunlit Shallows (0 m), Kelp Cathedral (60 m), Twilight Shelf (150 m), Midnight Trench (300 m), Ember Vents (500 m) and Hadal Rift (800–1200 m).
-- **24 species to collect** in the Fishdex: 3 regular fish and 1 **legendary** per zone. Legendaries are big, fast and rare, and are worth 25 to 50 times a normal fish. Each zone also has a jelly to avoid.
+- **Seven depth zones**, each with its own water colour, canyon walls, decorations and fish: Sunlit Shallows (0 m), Kelp Cathedral (60 m), Twilight Shelf (150 m), Midnight Trench (300 m), Ember Vents (500 m), Hadal Rift (800 m) and the Sunken City (1200–1600 m), whose glowing towers sit on the sea floor.
+- **35 species to collect** in the Fishdex: 4 regular fish and 1 **legendary** per zone. Legendaries are big, fast and rare, and are worth 25 to 50 times a normal fish. Each zone also has a jelly to avoid.
 - **The dark.** Below about 150 m the water gets darker. Without a lantern you only see a small circle around the hook. Deep fish glow, so you can still spot them.
 - **Treasure chests** sink deeper in the water. They're worth more the deeper they sit, and golden chests are worth 4 times as much.
-- **Eight upgrades:**
-  - Line depth (50 m to 1200 m)
+- **Combos:** hook fish in quick succession for a bonus that grows with the chain.
+- **Logbook:** your records (deepest dive, best haul, best combo and more) plus 17 achievements that pay coins.
+- **Ten upgrades:**
+  - Line depth (50 m to 1600 m)
   - Hook size (3 to 26 catches)
   - Reel speed (up to ×2.5)
   - Boat (five boats, with up to +60% sale price)
@@ -43,6 +45,8 @@ Keys: Space or Enter casts, Space or ↑ reels up, ← → steer, S opens the sh
   - Lure magnet (longer reach)
   - Deep lantern (lights up the dark)
   - Sonar (arrows point to chests and legendaries)
+  - Glow bait (fish sell for up to 50% more)
+  - Lucky charm (more chests and legendaries)
 - **Saves on your device** (localStorage): coins, upgrades, Fishdex and records. There's a reset button on the title screen.
 
 ## Run it locally
@@ -66,13 +70,13 @@ To build for a sub-path, such as the Foundry Arcade hub at `/play/hookfall/`, us
 - Vite and TypeScript, drawing on a 2D canvas. There are no runtime dependencies.
 - `src/engine.ts` runs one cast (spawning, the drop, collisions, the reel, the haul). It's pure logic with a seeded RNG, so tests can drive it.
 - `src/data.ts` holds the zones, species and upgrade tables.
-- `src/render.ts` draws everything with canvas paths: the dusk sky, the boat and fisher, the canyon walls, all 30 creatures, glow and lantern light, and effects. There are no image files apart from the app icon.
+- `src/render.ts` draws everything with canvas paths: the dusk sky, the boat and fisher, the canyon walls, all 42 creatures, the Sunken City floor, a depth ruler, glow and lantern light, and effects (combos, flying coins). There are no image files apart from the app icon.
 - `src/audio.ts` makes all the music and sound effects in code with Web Audio. The music is an original marimba-and-pad groove. It drops into a minor key and gets a low drone as you go deeper.
 - `build/pwa-plugin.ts` writes a service worker that precaches every built file, so the game plays offline.
 
 ## Verification
 
-- **Engine tests (13, vitest):**
+- **Engine tests (17, vitest):**
   - Every zone has 3 fish, 1 jelly and 1 legendary, and deeper zones are always worth more.
   - The upgrade tables line up and get more expensive.
   - Casts always end back at the surface, and an empty ocean lets the hook reach the full line length.
@@ -80,6 +84,7 @@ To build for a sub-path, such as the Foundry Arcade hub at `/play/hookfall/`, us
   - Catches stop at hook capacity, a jelly knocks a catch off, and the boat bonus is applied.
   - A steering bot finishes full-depth casts with every upgrade maxed.
   - Legendaries and chests show up over 200 seeded casts.
+  - Glow bait, combo bonuses, the lucky charm and one-time achievement payouts all work.
 - **Headless browser checks (Playwright):**
   - Desktop at 1280×800 and phone at 375×740: title, how-to, a cast, haul, shop and Fishdex.
   - A full 1200 m dive through all six zones, with and without the lantern.
@@ -96,7 +101,7 @@ To build for a sub-path, such as the Foundry Arcade hub at `/play/hookfall/`, us
 
 ## Known limitations
 
-- Balance is tuned by hand and by simulation, not by real players yet. A bot that dodges well and buys the cheapest upgrade maxes everything in 62 casts, about 19 minutes (`npx vite-node scripts/balance.ts`). Real players will take longer.
+- Balance is tuned by hand and by simulation, not by real players yet. A bot that dodges well and buys the cheapest upgrade maxes everything in 63 casts, about 20 minutes (`npx vite-node scripts/balance.ts`). Real players will take longer.
 - There's no cloud save, so clearing site data wipes your progress.
 - In the deepest zones without a lantern, the game is very dark on purpose.
 

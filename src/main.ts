@@ -1,9 +1,11 @@
 import './style.css';
-import { PPM, W, ZONES, DEX, SPECIES, UPGRADES, BOATS, value, zoneAt, type Species } from './data';
+import { PPM, W, ZONES, DEX, SPECIES, UPGRADES, UPGRADE_BY_ID, BOATS, value, zoneAt, type Species } from './data';
+const lineMaxed = () => save.lv.line >= UPGRADE_BY_ID.line.values.length - 1;
 import { Cast, type Haul } from './engine';
 import { Renderer, drawFish } from './render';
 import { load, persist, buy, nextCost, wipe, fresh, type Save } from './save';
 import * as audio from './audio';
+import { ACHIEVEMENTS, checkAchievements } from './achievements';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('scene');
@@ -95,7 +97,11 @@ function finishCast() {
   const prevDeep = save.deepest;
   save.coins += h.total; save.earned += h.total; save.casts++; save.chests += h.chests;
   save.deepest = Math.max(save.deepest, h.deepest);
+  save.stats.fish += h.fishCount; save.stats.legends += h.legends.length;
+  save.stats.bestHaul = Math.max(save.stats.bestHaul, h.total); save.stats.bestCombo = Math.max(save.stats.bestCombo, h.bestCombo);
+  const earnedAch = checkAchievements(save);
   persist(save);
+  if (h.total > 0) setTimeout(() => flyCoins(Math.min(14, 3 + Math.floor(Math.log2(h.total + 1)))), 200);
   R.splash(cast.hook.x);
   audio.sfx('splash');
   if (h.total > 0) setTimeout(() => audio.sfx('sell'), 250);
@@ -112,10 +118,18 @@ function finishCast() {
     li.innerHTML = `<span>${icon}</span><span class="n">${l.name}${l.count > 1 ? ` ×${l.count}` : ''}</span>${isNew}<span class="v">+${fmt(l.total)}</span>`;
     list.appendChild(li);
   });
-  $('haul-total').innerHTML = `${h.bonus ? `Catch ${fmt(h.base)} + boat bonus ${fmt(h.bonus)}` : 'Sold at the harbour'}<b>+${fmt(h.total)}</b>`;
+  const parts = [`Catch ${fmt(h.base)}`];
+  if (h.baitBonus) parts.push(`bait +${fmt(h.baitBonus)}`);
+  if (h.comboBonus) parts.push(`combo ×${h.bestCombo} +${fmt(h.comboBonus)}`);
+  if (h.bonus) parts.push(`boat +${fmt(h.bonus)}`);
+  $('haul-total').innerHTML = `${parts.length > 1 ? parts.join(' · ') : 'Sold at the harbour'}<b id="haul-num">+0</b>`;
+  countUp($('haul-num'), h.total);
+  const achBox = $('haul-ach'); achBox.innerHTML = '';
+  for (const a of earnedAch) { const d = document.createElement('div'); d.className = 'ach-pop'; d.innerHTML = `🏆 <b>${a.name}</b><span>+${fmt(a.reward)}</span>`; achBox.appendChild(d); }
+  if (earnedAch.length) setTimeout(() => audio.sfx('legend'), 500);
   const notes: string[] = [];
   if (h.deepest > prevDeep && save.casts > 1) notes.push(`New depth record: ${h.deepest} m!`);
-  else if (cast.bottomed && save.lv.line < 11) notes.push(`Your line ran out at ${h.deepest} m. Buy Line depth in the shop to go deeper.`);
+  else if (cast.bottomed && !lineMaxed()) notes.push(`Your line ran out at ${h.deepest} m. Buy Line depth in the shop to go deeper.`);
   else notes.push(`Reached ${h.deepest} m of ${value(save.lv, 'line')} m.`);
   if (newIds.length) notes.push(`${newIds.length} new for the Fishdex.`);
   $('haul-note').textContent = notes.join(' ');
@@ -125,19 +139,42 @@ function finishCast() {
   setTimeout(() => { if (screen === 'cast') show('haul'); }, 650);
 }
 
+function countUp(el: HTMLElement, total: number) {
+  const t0 = performance.now(), dur = Math.min(1200, 400 + total / 20);
+  const step = (now: number) => {
+    const k = Math.min(1, (now - t0) / dur), v = Math.round(total * (1 - Math.pow(1 - k, 3)));
+    el.textContent = `+${fmt(v)}`;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function flyCoins(n: number) {
+  const target = document.querySelector('.hud .coin')!.getBoundingClientRect();
+  const tx = target.left + 14, ty = target.top + 14;
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('div'); c.className = 'fly-coin';
+    const sx = innerWidth / 2 + (Math.random() - 0.5) * 120, sy = innerHeight * 0.45 + (Math.random() - 0.5) * 60;
+    c.style.left = `${sx}px`; c.style.top = `${sy}px`;
+    document.body.appendChild(c);
+    setTimeout(() => { c.style.transform = `translate(${tx - sx}px, ${ty - sy}px) scale(0.6)`; c.style.opacity = '0.2'; }, 30 + i * 45);
+    setTimeout(() => { c.remove(); const p = document.querySelector('.hud .coin')!; p.classList.remove('bump'); void (p as HTMLElement).offsetWidth; p.classList.add('bump'); }, 650 + i * 45);
+  }
+}
+
 function handleEvents() {
   if (!cast) return;
   for (const e of cast.events) {
     switch (e.type) {
       case 'bump': audio.sfx('bump'); R.shake = 8; R.ring(e.x, e.y, '#ffffff'); R.bubbles(e.x, e.y, 6); toast('Bumped! Reeling in…'); turnedUi(); break;
       case 'turn': audio.sfx('bottom'); turnedUi(); break;
-      case 'bottom': audio.sfx('bottom'); R.ring(e.x, e.y, '#5ff2e0', 40); toast(save.lv.line < 11 ? 'End of the line! Buy Line depth to go deeper' : 'End of the line!'); turnedUi(); break;
+      case 'bottom': audio.sfx('bottom'); R.ring(e.x, e.y, '#5ff2e0', 40); toast(!lineMaxed() ? 'End of the line! Buy Line depth to go deeper' : 'End of the line!'); turnedUi(); break;
       case 'shield': audio.sfx('shield'); R.ring(e.x, e.y, '#a0f0ff', 30); R.bubbles(e.x, e.y, 8); toast('Shield popped!'); break;
       case 'catch': audio.sfx('catch', cast.caught.length - 1); R.text(e.x, e.y - 10, e.text!); R.sparks(e.x, e.y, e.sp!.accent, 8); newCheck(e.sp!); break;
       case 'legend': audio.sfx('legend'); R.text(e.x, e.y - 14, e.text!, '#fff3b0', 24); R.sparks(e.x, e.y, '#ffd166', 30); R.flash('#ffd166'); R.shake = 6; banner(e.sp!.name, 'Legendary catch'); break;
       case 'chest': audio.sfx('chest'); R.text(e.x, e.y - 14, e.text!, '#ffd166', 22); R.sparks(e.x, e.y, '#ffd166', 20); banner('Treasure!', 'Chest hooked'); break;
       case 'sting': audio.sfx('sting'); R.flash('#ff4d6d'); R.shake = 10; R.ring(e.x, e.y, '#ff4d6d', 36); break;
       case 'lost': R.text(e.x, e.y + 20, `${e.text} got away!`, '#ff8aa0', 15); toast(`Stung! ${e.text} got away`); break;
+      case 'combo': R.text(e.x, e.y, e.text!, '#5ff2e0', 16); R.ring(cast.hook.x, cast.hook.y, '#5ff2e0', 24); break;
       case 'full': audio.sfx('full'); toast('Hook full! Zooming up'); break;
       case 'zone': { audio.sfx('zone'); const zi = ZONES.findIndex(z => z.name === e.text); banner(e.text!, `${ZONES[zi].from} m`); break; }
     }
@@ -198,8 +235,37 @@ function renderShop() {
   }
 }
 
+// ---------- logbook ----------
+let dexTab: 'dex' | 'log' = 'dex';
+function setTab(t: 'dex' | 'log') {
+  dexTab = t;
+  $('tab-dex').setAttribute('aria-selected', String(t === 'dex'));
+  $('tab-log').setAttribute('aria-selected', String(t === 'log'));
+  $('dex-list').hidden = t !== 'dex';
+  $('log-list').hidden = t !== 'log';
+  if (t === 'log') renderLog();
+}
+function renderLog() {
+  const s = save.stats;
+  const rec = [
+    ['Casts', fmt(save.casts)], ['Deepest', `${save.deepest} m`], ['Fish caught', fmt(s.fish)], ['Legendaries', fmt(s.legends)],
+    ['Chests', fmt(save.chests)], ['Best haul', fmt(s.bestHaul)], ['Best combo', `×${s.bestCombo}`], ['Coins earned', fmt(save.earned)],
+  ];
+  const done = ACHIEVEMENTS.filter(a => save.ach.includes(a.id)).length;
+  let html = `<div class="records-grid">${rec.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+  html += `<div class="dex-zone"><span>Achievements</span><span>${done}/${ACHIEVEMENTS.length}</span></div><div class="ach-list">`;
+  for (const a of ACHIEVEMENTS) {
+    const got = save.ach.includes(a.id);
+    const [v, need] = a.progress(save);
+    const pct = Math.min(100, Math.round((v / need) * 100));
+    html += `<div class="ach${got ? ' got' : ''}"><div class="ach-ico">${got ? '🏆' : '🔒'}</div><div class="ach-body"><b>${a.name}</b><span>${a.desc}</span>${got ? '' : `<i class="ach-bar"><i style="width:${pct}%"></i></i>`}</div><div class="ach-rew">${got ? 'Done' : `+${fmt(a.reward)}`}</div></div>`;
+  }
+  $('log-list').innerHTML = html + '</div>';
+}
+
 // ---------- fishdex ----------
 function renderDex() {
+  setTab(dexTab);
   const found = DEX.filter(s => save.dex[s.id]).length;
   $('dex-count').textContent = `${found}/${DEX.length} found`;
   const list = $('dex-list'); list.innerHTML = '';
@@ -282,6 +348,8 @@ $('dex-btn').onclick = () => { audio.sfx('click'); show('dex'); };
 $('shop-back').onclick = () => show('dock');
 $('shop-cast').onclick = () => { show('dock'); startCast(); };
 $('dex-back').onclick = () => show('dock');
+$('tab-dex').onclick = () => setTab('dex');
+$('tab-log').onclick = () => setTab('log');
 $('haul-cast').onclick = () => { show('dock'); startCast(); };
 $('haul-shop').onclick = () => show('shop');
 $('reel-btn').onclick = () => cast?.requestReel();

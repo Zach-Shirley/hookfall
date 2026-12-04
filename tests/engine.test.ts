@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Cast } from '../src/engine';
 import { PPM, SPECIES, UPGRADES, ZONES, DEX, zoneAt, type Levels } from '../src/data';
 
-const lv = (o: Partial<Levels> = {}): Levels => ({ line: 0, cap: 0, reel: 0, boat: 0, shield: 0, magnet: 0, lantern: 0, sonar: 0, ...o });
+const lv = (o: Partial<Levels> = {}): Levels => ({ line: 0, cap: 0, reel: 0, boat: 0, shield: 0, magnet: 0, lantern: 0, sonar: 0, bait: 0, charm: 0, ...o });
 const maxLv = (): Levels => Object.fromEntries(UPGRADES.map(u => [u.id, u.values.length - 1])) as Levels;
 
 function run(c: Cast, steer: (c: Cast) => number | null = () => null, maxT = 120) {
@@ -12,14 +12,15 @@ function run(c: Cast, steer: (c: Cast) => number | null = () => null, maxT = 120
 }
 
 describe('data', () => {
-  it('every zone has 3 catchable species, 1 jelly and 1 legendary', () => {
+  it('every zone has at least 3 catchable species, 1 jelly and 1 legendary', () => {
     ZONES.forEach((_, zi) => {
       const s = SPECIES.filter(x => x.zone === zi);
-      expect(s.filter(x => !x.hazard && !x.legendary)).toHaveLength(3);
+      expect(s.filter(x => !x.hazard && !x.legendary).length).toBeGreaterThanOrEqual(3);
       expect(s.filter(x => x.hazard)).toHaveLength(1);
       expect(s.filter(x => x.legendary)).toHaveLength(1);
     });
-    expect(DEX).toHaveLength(24);
+    expect(ZONES).toHaveLength(7);
+    expect(DEX).toHaveLength(35);
   });
   it('species ids are unique and deeper zones are worth more', () => {
     expect(new Set(SPECIES.map(s => s.id)).size).toBe(SPECIES.length);
@@ -34,10 +35,10 @@ describe('data', () => {
       expect(u.costs).toHaveLength(u.values.length);
       for (let i = 2; i < u.costs.length; i++) expect(u.costs[i]).toBeGreaterThan(u.costs[i - 1]);
     }
-    expect(UPGRADES.find(u => u.id === 'line')!.values.at(-1)).toBe(1200);
+    expect(UPGRADES.find(u => u.id === 'line')!.values.at(-1)).toBe(1600);
   });
   it('zoneAt maps depths', () => {
-    expect(zoneAt(0)).toBe(0); expect(zoneAt(59)).toBe(0); expect(zoneAt(60)).toBe(1); expect(zoneAt(1199)).toBe(5);
+    expect(zoneAt(0)).toBe(0); expect(zoneAt(59)).toBe(0); expect(zoneAt(60)).toBe(1); expect(zoneAt(1199)).toBe(5); expect(zoneAt(1599)).toBe(6);
   });
 });
 
@@ -86,7 +87,7 @@ describe('cast', () => {
     run(c2, cc => (cc.phase === 'drop' ? 30 : W2()));
     expect(c2.caught.length).toBe(3);
     const h = c2.haul();
-    expect(h.total).toBe(15);
+    expect(h.base).toBe(15);
     expect(h.fishCount).toBe(3);
   });
   it('a jelly on the way up knocks a catch off', () => {
@@ -131,6 +132,44 @@ describe('cast', () => {
     }
     expect(legends).toBeGreaterThan(100);
     expect(chests).toBeGreaterThan(60);
+  });
+});
+
+describe('pass 2', () => {
+  it('glow bait raises fish value, not chest value; boat applies on top', () => {
+    const c = new Cast(lv({ bait: 2, boat: 1 }), 1);
+    const sp = SPECIES.find(s => s.id === 'puffbelly')!;
+    c.caught = [{ kind: 'fish', sp, fish: {} as never }, { kind: 'chest', chest: { x: 0, y: 0, value: 100, gold: false, caught: true, phase: 0 } }];
+    const h = c.haul();
+    expect(h.base).toBe(108); expect(h.baitBonus).toBe(1); expect(h.bonus).toBe(11); expect(h.total).toBe(120);
+  });
+  it('quick catches build a combo bonus', () => {
+    const c = new Cast(lv({ line: 4, cap: 6 }), 3);
+    const sp = SPECIES.find(s => s.id === 'mossback')!;
+    c.fish = []; c.chests = [];
+    for (let i = 0; i < 5; i++) c.fish.push({ sp, x: W2(), y: (60 + i * 6) * PPM, baseY: (60 + i * 6) * PPM, dir: 1, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0 });
+    run(c, cc => (cc.phase === 'drop' ? 30 : W2()));
+    expect(c.caught.length).toBe(5);
+    expect(c.bestCombo).toBe(5);
+    expect(c.haul().comboBonus).toBeGreaterThan(0);
+  });
+  it('a lucky charm brings more chests and legends', () => {
+    let a = 0, b = 0;
+    for (let s = 1; s <= 300; s++) {
+      const x = new Cast(lv({ line: 8 }), s), y = new Cast(lv({ line: 8, charm: 3 }), s);
+      a += x.chests.length + x.fish.filter(f => f.sp.legendary).length;
+      b += y.chests.length + y.fish.filter(f => f.sp.legendary).length;
+    }
+    expect(b).toBeGreaterThan(a * 1.3);
+  });
+  it('achievements pay once', async () => {
+    const { checkAchievements } = await import('../src/achievements');
+    const { fresh } = await import('../src/save');
+    const s = fresh(); s.casts = 1; s.deepest = 120;
+    const got = checkAchievements(s);
+    expect(got.map(g => g.id).sort()).toEqual(['deep_100', 'first_cast']);
+    expect(s.coins).toBe(125);
+    expect(checkAchievements(s)).toHaveLength(0);
   });
 });
 

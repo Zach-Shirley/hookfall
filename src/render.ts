@@ -4,6 +4,7 @@ import type { Cast, Fish, Chest } from './engine';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
+const FLOOR = 1600 * PPM;
 
 // ---------- small helpers ----------
 const hash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -16,13 +17,13 @@ function mix(a: string, b: string, t: number) {
 function rgba(c: string, a: number) { const [r, g, b] = hex(c); return `rgba(${r},${g},${b},${a})`; }
 export function waterAt(m: number) {
   if (m <= 0) return ZONES[0].water[0];
-  if (m >= 1200) return ZONES[5].water[1];
+  if (m >= 1600) return ZONES[6].water[1];
   const z = ZONES[zoneAt(m)];
   return mix(z.water[0], z.water[1], (m - z.from) / (z.to - z.from));
 }
 function darkAt(m: number) {
   if (m <= 0) return 0;
-  const zi = zoneAt(m), z = ZONES[zi], nz = ZONES[Math.min(5, zi + 1)];
+  const zi = zoneAt(m), z = ZONES[zi], nz = ZONES[Math.min(ZONES.length - 1, zi + 1)];
   const t = (m - z.from) / (z.to - z.from);
   return z.dark + (nz.dark - z.dark) * Math.max(0, (t - 0.6) / 0.4);
 }
@@ -104,6 +105,7 @@ export class Renderer {
     if (cast) for (const c of cast.chests) if (!c.caught && c.y > top - 40 && c.y < bot + 40) this.drawChest(c, 1);
     if (cast) for (const f of cast.fish) if (!f.caught && f.y > top - 120 && f.y < bot + 120) drawFish(ctx, f.sp, f.x, f.y, f.dir, f.phase, f.scale, false);
     this.drawWalls(top, bot);
+    if (bot > FLOOR - 200) this.drawFloor();
     const hook = cast ? cast.hook : { x: W / 2 + 64, y: 26 + Math.sin(this.t * 1.6) * 3 };
     this.drawLine(hook, cast);
     if (top < 60) this.drawBoat();
@@ -141,6 +143,7 @@ export class Renderer {
     this.drawFx(0, true);
     ctx.restore();
 
+    if (cast) this.drawRuler(top, cast);
     if (cast && opts.sonar > 0) this.drawSonar(cast, top, bot, opts.sonar);
     this.drawVignette();
     // full-screen flashes
@@ -358,6 +361,16 @@ export class Renderer {
         if (Math.random() < 0.04) this.bubbles(x + dir * 16, y, 1);
         break;
       }
+      case 'ruin': {
+        // a broken column with a lit window
+        ctx.fillStyle = '#2a4a4a';
+        const hgt = 30 + h * 30;
+        rr(ctx, x + dir * (2 + (dir < 0 ? 16 : 0)) - (dir < 0 ? 16 : 0), y - hgt, 16, hgt + 10, 3); ctx.fill();
+        ctx.fillStyle = '#3a6060'; rr(ctx, x - (dir < 0 ? 22 : 0) + (dir > 0 ? 0 : 0), y - hgt - 5, 22, 6, 2); ctx.fill();
+        ctx.fillStyle = `rgba(42,224,192,${0.55 + 0.25 * Math.sin(this.t * 1.5 + k)})`;
+        rr(ctx, x + dir * 10 - 3, y - hgt * 0.6, 6, 9, 3); ctx.fill();
+        break;
+      }
       case 'rift': {
         ctx.strokeStyle = `rgba(200,80,255,${0.35 + 0.25 * Math.sin(this.t * 2 + k)})`; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(x - dir * 4, y - 20); ctx.lineTo(x + dir * 4, y - 6); ctx.lineTo(x - dir * 2, y + 6); ctx.lineTo(x + dir * 6, y + 20); ctx.stroke();
@@ -375,6 +388,7 @@ export class Renderer {
       const e = this.edge(y, side), x = side === 0 ? e + 10 : W - e - 10;
       if (d === 'crystal') this.glowDot(x, y - 8, h > 0.5 ? '#9fb6ff' : '#d39fff', 26, 0.22);
       if (d === 'vent' && h >= 0.45) this.glowDot(x + (side ? -4 : 4), y, '#ff6a2a', 40, 0.35);
+      if (d === 'ruin') this.glowDot(x, y - 25, '#2ae0c0', 34, 0.3);
       if (d === 'rift') this.glowDot(x - (side ? -4 : 4), y, '#c050ff', 30, 0.18);
     }
   }
@@ -514,6 +528,48 @@ export class Renderer {
       } else if (f.kind === 'splash' || f.kind === 'spark') {
         ctx.fillStyle = rgba(f.color, k); ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, TAU); ctx.fill();
       }
+    }
+  }
+
+  // the Sunken City floor at the very bottom of the longest line
+  private drawFloor() {
+    const { ctx } = this;
+    const L = -this.ox - 20, R = W + this.ox + 20, y = FLOOR + 14;
+    ctx.fillStyle = '#0c2a2a';
+    ctx.beginPath(); ctx.moveTo(L, y + 400);
+    for (let x = L; x <= R; x += 16) ctx.lineTo(x, y + Math.sin(x / 40) * 4 + noise(x / 60) * 8);
+    ctx.lineTo(R, y + 400); ctx.closePath(); ctx.fill();
+    // towers of the city
+    for (let i = 0; i < 9; i++) {
+      const tx = -60 + i * 70 + hash(i) * 30, th = 60 + hash(i + 3) * 120, tw = 26 + hash(i + 6) * 20;
+      ctx.fillStyle = '#123a3a'; rr(ctx, tx, y - th, tw, th + 10, 6); ctx.fill();
+      ctx.beginPath(); ctx.arc(tx + tw / 2, y - th, tw / 2, Math.PI, 0); ctx.fill();
+      for (let j = 0; j < 3; j++) if (hash(i * 7 + j) > 0.35) {
+        ctx.fillStyle = `rgba(42,224,192,${0.4 + 0.3 * Math.sin(this.t * 1.2 + i + j)})`;
+        rr(ctx, tx + tw / 2 - 3, y - th + 14 + j * 22, 6, 10, 3); ctx.fill();
+      }
+    }
+  }
+
+  // metre marks on the left edge so you always know how deep you are
+  private drawRuler(top: number, cast: Cast) {
+    const { ctx } = this;
+    const step = 50 * PPM;
+    ctx.font = '800 10px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'left';
+    for (let y = Math.ceil(top / step) * step; y < top + this.VH; y += step) {
+      if (y <= 0) continue;
+      const sy = y - top, m = y / PPM;
+      const atLimit = Math.abs(y - cast.maxY) < 1;
+      ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(6, sy, 10, 1.5);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillText(`${m} m`, 20, sy + 4);
+      void atLimit;
+    }
+    // the end of the line
+    const ly = cast.maxY - top;
+    if (ly > 0 && ly < this.VH) {
+      ctx.strokeStyle = 'rgba(95,242,224,0.5)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(this.ox, ly + 10); ctx.lineTo(this.ox + W, ly + 10); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(95,242,224,0.85)'; ctx.textAlign = 'right'; ctx.fillText('line ends', this.ox + W - 6, ly + 24);
     }
   }
 

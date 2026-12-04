@@ -31,7 +31,7 @@
     <div class="dock" id="dock" hidden>
       <p class="dock-info" id="dock-info"></p>
       <div class="dock-row">
-        <button class="btn side" id="dex-btn" type="button">📖<span>Fishdex</span></button>
+        <button class="btn side" id="dex-btn" type="button">📖<span>Collection</span></button>
         <button class="btn primary cast" id="cast-btn" type="button">Cast<small>Space</small></button>
         <button class="btn side" id="shop-btn" type="button">🛒<span>Shop</span><i class="dot" id="shop-dot" hidden></i></button>
       </div>
@@ -86,8 +86,13 @@
 
     <section class="overlay" id="dex" hidden>
       <div class="panel wide">
-        <div class="panel-head"><button class="btn ghost" id="dex-back" type="button">← Back</button><h2>Fishdex</h2><span class="dex-count" id="dex-count"></span></div>
+        <div class="panel-head"><button class="btn ghost" id="dex-back" type="button">← Back</button><h2>Collection</h2><span class="dex-count" id="dex-count"></span></div>
+        <div class="tabs" role="tablist">
+          <button class="tab" id="tab-dex" role="tab" type="button" aria-selected="true">📖 Fishdex</button>
+          <button class="tab" id="tab-log" role="tab" type="button" aria-selected="false">🏆 Logbook</button>
+        </div>
         <div id="dex-list"></div>
+        <div id="log-list" hidden></div>
       </div>
     </section>
 
@@ -97,6 +102,7 @@
         <ul class="haul-list" id="haul-list"></ul>
         <div class="haul-total" id="haul-total"></div>
         <p class="tag" id="haul-note"></p>
+        <div class="haul-ach" id="haul-ach"></div>
         <button class="btn primary" id="haul-cast" type="button">Cast again</button>
         <button class="btn" id="haul-shop" type="button">Shop</button>
       </div>

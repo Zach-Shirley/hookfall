@@ -29,11 +29,11 @@ export interface Fish {
 export interface Chest { x: number; y: number; value: number; gold: boolean; caught: boolean; phase: number }
 export type Catch = { kind: 'fish'; sp: Species; fish: Fish } | { kind: 'chest'; chest: Chest };
 export type Phase = 'drop' | 'turn' | 'reel' | 'done';
-export type EvType = 'bump' | 'shield' | 'bottom' | 'catch' | 'legend' | 'chest' | 'sting' | 'lost' | 'full' | 'zone' | 'turn';
+export type EvType = 'combo' | 'bump' | 'shield' | 'bottom' | 'catch' | 'legend' | 'chest' | 'sting' | 'lost' | 'full' | 'zone' | 'turn';
 export interface Ev { type: EvType; x: number; y: number; text?: string; sp?: Species }
 
 export interface HaulLine { name: string; count: number; each: number; total: number; legendary?: boolean; chest?: boolean; id?: string }
-export interface Haul { lines: HaulLine[]; base: number; bonus: number; total: number; deepest: number; fishCount: number; legends: string[]; chests: number }
+export interface Haul { lines: HaulLine[]; base: number; baitBonus: number; comboBonus: number; bestCombo: number; bonus: number; total: number; deepest: number; fishCount: number; legends: string[]; chests: number }
 
 const HEIGHT: Record<Species['shape'], number> = { fish: 0.34, round: 0.78, eel: 0.16, ray: 0.62, angler: 0.62, squid: 0.4, shark: 0.28, jelly: 0.95 };
 export const DROP_SPEED = 300;
@@ -61,6 +61,12 @@ export class Cast {
   stun = 0;
   lastZone = 0;
   bottomed = false;
+  bait: number;
+  luck: number;
+  combo = 0;
+  bestCombo = 0;
+  lastCatchT = -9;
+  comboBonus = 0;
 
   constructor(public lv: Levels, seed: number) {
     this.rand = rng(seed);
@@ -70,6 +76,8 @@ export class Cast {
     this.shields = value(lv, 'shield');
     this.magnet = value(lv, 'magnet');
     this.boat = value(lv, 'boat');
+    this.bait = value(lv, 'bait') ?? 0;
+    this.luck = value(lv, 'charm') ?? 0;
     this.spawn();
   }
 
@@ -104,16 +112,16 @@ export class Cast {
       const lo = Math.max(zone.from, 20), hi = Math.min(zone.to, maxM - 4);
       if (hi <= lo) return;
       const reach = (hi - lo) / (zone.to - Math.max(zone.from, 20));
-      if (r() < 0.16 * reach + 0.04) {
+      if (r() < 0.16 * reach + 0.04 + this.luck * 0.06) {
         const sp = SPECIES.find(s => s.zone === zi && s.legendary)!;
         this.add(sp, r() * W, (lo + r() * (hi - lo)) * PPM, r() < 0.5 ? 1 : -1);
       }
     });
     // treasure
-    const chests = r() < 0.42 ? (r() < 0.22 ? 2 : 1) : 0;
+    const chests = r() < 0.42 + this.luck * 0.12 ? (r() < 0.22 + this.luck * 0.1 ? 2 : 1) : 0;
     for (let i = 0; i < chests; i++) {
       const cy = Math.max(15 * PPM, this.maxY * 0.4) + r() * (this.maxY * 0.6 - 12);
-      const gold = r() < 0.12;
+      const gold = r() < 0.12 + this.luck * 0.05;
       const m = cy / PPM;
       this.chests.push({ x: 40 + r() * (W - 80), y: Math.min(cy, this.maxY - 12), value: Math.round((30 + m * 3.2) * (0.8 + r() * 0.6) * (gold ? 4 : 1)), gold, caught: false, phase: r() * 6 });
     }
@@ -213,6 +221,14 @@ export class Cast {
           }
           f.caught = true;
           this.caught.push({ kind: 'fish', sp: f.sp, fish: f });
+          this.combo = this.t - this.lastCatchT < 1.1 ? this.combo + 1 : 1;
+          this.lastCatchT = this.t;
+          this.bestCombo = Math.max(this.bestCombo, this.combo);
+          if (this.combo >= 2) {
+            const b = Math.max(1, Math.round(f.sp.value * 0.05 * Math.min(this.combo - 1, 8)));
+            this.comboBonus += b;
+            this.events.push({ type: 'combo', x: f.x, y: f.y - 22, text: `Combo ×${this.combo}` });
+          }
           this.events.push({ type: f.sp.legendary ? 'legend' : 'catch', x: f.x, y: f.y, sp: f.sp, text: `+${f.sp.value}` });
           if (this.full) { this.events.push({ type: 'full', x: this.hook.x, y: this.hook.y }); break; }
         }
@@ -249,7 +265,10 @@ export class Cast {
     }
     const lines = [...map.values()].sort((a, b) => b.total - a.total);
     const base = lines.reduce((a, l) => a + l.total, 0);
-    const bonus = Math.round(base * this.boat);
-    return { lines, base, bonus, total: base + bonus, deepest: Math.round(this.deepest / PPM), fishCount, legends, chests };
+    const fishValue = lines.filter(l => !l.chest).reduce((a, l) => a + l.total, 0);
+    const baitBonus = Math.round(fishValue * this.bait);
+    const comboBonus = this.comboBonus;
+    const bonus = Math.round((base + baitBonus + comboBonus) * this.boat);
+    return { lines, base, baitBonus, comboBonus, bestCombo: this.bestCombo, bonus, total: base + baitBonus + comboBonus + bonus, deepest: Math.round(this.deepest / PPM), fishCount, legends, chests };
   }
 }

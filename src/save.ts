@@ -12,11 +12,13 @@ export interface Save {
   deepest: number; // metres
   chests: number;
   seenHow: boolean;
+  ach: string[];
+  stats: { fish: number; legends: number; bestHaul: number; bestCombo: number };
 }
 
 export function fresh(): Save {
   const lv = Object.fromEntries(UPGRADES.map(u => [u.id, 0])) as Levels;
-  return { coins: 0, lv, dex: {}, casts: 0, earned: 0, deepest: 0, chests: 0, seenHow: false };
+  return { coins: 0, lv, dex: {}, casts: 0, earned: 0, deepest: 0, chests: 0, seenHow: false, ach: [], stats: { fish: 0, legends: 0, bestHaul: 0, bestCombo: 0 } };
 }
 
 export function load(): Save {
@@ -36,6 +38,8 @@ export function load(): Save {
       coins: Math.max(0, Math.floor(Number(s.coins) || 0)),
       lv,
       dex: typeof s.dex === 'object' && s.dex ? s.dex : {},
+      ach: Array.isArray(s.ach) ? s.ach : [],
+      stats: { ...base.stats, ...(typeof s.stats === 'object' && s.stats ? s.stats : {}) },
     };
   } catch {
     return base;
