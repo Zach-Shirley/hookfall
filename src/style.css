@@ -68,10 +68,10 @@ html, body { margin: 0; height: 100%; background: #12040e; overflow: hidden; tou
 .panel-head { display: flex; align-items: center; gap: 10px; }
 .panel-head h2 { flex: 1; }
 .logo-wrap { position: relative; display: flex; justify-content: center; }
-.logo { margin: 0; text-align: center; font-size: clamp(46px, 13vw, 66px); font-weight: 900; letter-spacing: -0.01em; line-height: 1.05;
+.logo { margin: 0; text-align: center; font-size: clamp(40px, 11.5vw, 58px); font-weight: 900; letter-spacing: -0.01em; line-height: 1.05;
   background: linear-gradient(180deg, #ffffff, #ffd6dc 55%, #ff8aa0); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 18px rgba(255, 77, 109, 0.45)); }
-.logo span { background: linear-gradient(180deg, #d8fffa, #5ff2e0 50%, #2a9fd0); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 14px rgba(95, 242, 224, 0.5)); }
-.logo-hook { position: absolute; right: 8%; top: -14px; width: 22px; color: #ffd166; filter: drop-shadow(0 0 8px rgba(255, 209, 102, 0.7)); animation: dangle 3s ease-in-out infinite; transform-origin: 50% 0; }
+.logo span { display: block; padding-bottom: 0.1em; background: linear-gradient(180deg, #d8fffa, #5ff2e0 50%, #2a9fd0); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 14px rgba(95, 242, 224, 0.5)); }
+.logo-hook { position: absolute; right: 4%; top: -10px; width: 22px; color: #ffd166; filter: drop-shadow(0 0 8px rgba(255, 209, 102, 0.7)); animation: dangle 3s ease-in-out infinite; transform-origin: 50% 0; }
 @keyframes dangle { 50% { transform: rotate(10deg) translateY(4px); } }
 .panel h2 { margin: 0; text-align: center; font-size: 26px; }
 .tag { margin: 0 0 4px; text-align: center; color: var(--muted); line-height: 1.4; }

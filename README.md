@@ -1,10 +1,12 @@
-# Hookfall
+# Deep Sea Fishing
 
 **Drop deep. Dodge everything. Reel up rich.**
 
 A deep-sea fishing upgrade game for the browser, made for short sessions. Your hook sinks through six ocean zones. On the way down you dodge every fish, because touching one turns the hook around. On the way up you grab as many as the hook can hold. Sell the catch, buy upgrades, and go deeper.
 
-**Play it:** https://hookfall-game.vercel.app
+**Play it:** https://zach-shirley.github.io/hookfall/
+
+(The repo is called `hookfall`, which was the working title.)
 
 **Status:** Finished v1.0, playable start to finish. Installs as an app (PWA) and plays offline.
 
@@ -54,6 +56,11 @@ npm run build      # production build in dist/
 
 To build for a sub-path, such as the Foundry Arcade hub at `/play/hookfall/`, use `BASE_PATH=/play/hookfall/ npm run build` or `npx vite build --base=/play/hookfall/`. On Git Bash, set `MSYS_NO_PATHCONV=1` first so the path isn't rewritten. The service worker uses paths relative to its own scope, so the same build works at `/` or under any base path.
 
+## Hosting
+
+- Live on GitHub Pages: `.github/workflows/pages.yml` runs the tests, builds with `BASE_PATH=/hookfall/` and deploys on every push to `main`.
+- A Vercel project (`hookfall`, domain `hookfall-game.vercel.app`) is linked to the repo. It hasn't deployed yet because the team hit Vercel's free daily deploy limit. Use the Pages URL.
+
 ## How it's built
 
 - Vite and TypeScript, drawing on a 2D canvas. There are no runtime dependencies.
@@ -88,7 +95,7 @@ To build for a sub-path, such as the Foundry Arcade hub at `/play/hookfall/`, us
 
 ## Story
 
-Zach built Hookfall as part of a one-night batch of original browser games for his portfolio and his Foundry Arcade hub. The brief was a short-session fishing upgrade game, the kind where every cast earns you something. It needed its own name, art and zones, and had to work for 11 to 13 year olds on a phone or a laptop.
+Zach built Deep Sea Fishing as part of a one-night batch of original browser games for his portfolio and his Foundry Arcade hub. The brief was a short-session fishing upgrade game, the kind where every cast earns you something. It needed a plain name that says what it is, its own art and zones, and had to work for 11 to 13 year olds on a phone or a laptop.
 
 ## AI assistance and Zach's role
 
