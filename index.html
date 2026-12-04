@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#2a0c22" />
+    <meta name="description" content="Hookfall: drop your hook through six ocean zones, dodge everything on the way down, grab everything on the way up, then upgrade and go deeper." />
+    <meta property="og:title" content="Hookfall" />
+    <meta property="og:description" content="Drop deep. Dodge everything. Reel up rich." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Hookfall</title>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <!-- top bar: always shows coins; depth + catch while casting -->
+    <div class="hud" id="hud">
+      <div class="pill coin"><span class="coin-ico"></span><b id="coins">0</b></div>
+      <div class="pill" id="depth-pill" hidden><b id="depth">0</b><small>m</small><span class="bar"><i id="depth-bar"></i></span></div>
+      <div class="pill" id="catch-pill" hidden>🐟 <b id="catch">0/3</b></div>
+      <div class="pill dim" id="shield-pill" hidden>🫧 <b id="shields">0</b></div>
+      <button class="pill btn-icon" id="pause" type="button" aria-label="Pause" hidden>❚❚</button>
+      <button class="pill btn-icon" id="menu-btn" type="button" aria-label="Menu">☰</button>
+    </div>
+    <div class="banner" id="banner"></div>
+    <div class="toast" id="toast"></div>
+
+    <!-- dock controls -->
+    <div class="dock" id="dock" hidden>
+      <p class="dock-info" id="dock-info"></p>
+      <div class="dock-row">
+        <button class="btn side" id="dex-btn" type="button">📖<span>Fishdex</span></button>
+        <button class="btn primary cast" id="cast-btn" type="button">Cast<small>Space</small></button>
+        <button class="btn side" id="shop-btn" type="button">🛒<span>Shop</span><i class="dot" id="shop-dot" hidden></i></button>
+      </div>
+    </div>
+
+    <!-- casting controls -->
+    <div class="castbar" id="castbar" hidden>
+      <p class="hint" id="hint">Steer: drag, mouse or ← →</p>
+      <button class="btn reel" id="reel-btn" type="button">⤒ Reel up<small>Space</small></button>
+    </div>
+
+    <section class="overlay" id="title">
+      <div class="panel">
+        <div class="logo-wrap">
+          <h1 class="logo">Hook<span>fall</span></h1>
+          <svg class="logo-hook" viewBox="0 0 40 70" aria-hidden="true"><path d="M20 2 V44 a12 12 0 1 1 -12 -12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>
+        </div>
+        <p class="tag">Drop deep. Dodge everything. Reel up rich.</p>
+        <button class="btn primary" id="play" type="button">Start fishing</button>
+        <button class="btn" id="how-btn" type="button">How to play</button>
+        <div class="toggles">
+          <button class="chip" id="music-btn" type="button" aria-pressed="true">♪ Music</button>
+          <button class="chip" id="sfx-btn" type="button" aria-pressed="true">🔊 Sound</button>
+        </div>
+        <p class="records" id="records"></p>
+        <button class="link" id="reset-btn" type="button">Reset progress</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="how" hidden>
+      <div class="panel">
+        <h2>How to play</h2>
+        <ol class="how">
+          <li><b>Cast.</b> Your hook sinks on its own. Steer it left and right by dragging, moving the mouse, or with ← → / A D.</li>
+          <li><b>On the way down, dodge.</b> Touch anything and the hook turns around early. Avoid fish to sink deeper. Press <b>Reel up</b> or Space to turn around whenever you like.</li>
+          <li><b>On the way up, grab.</b> Now touch as many fish as you can, until the hook is full. Treasure chests are worth a lot.</li>
+          <li><b>Watch out for jellies</b> (the little angry faces). On the way up they sting and knock a catch off your hook.</li>
+          <li><b>Sell and upgrade.</b> Everything sells when you surface. Buy a longer line, a bigger hook, a faster reel, a better boat and perks like the lantern for the dark zones.</li>
+          <li>Six zones get darker and richer the deeper you go. Each zone hides a rare <b>legendary</b> fish. Fill your Fishdex.</li>
+        </ol>
+        <button class="btn primary" id="how-close" type="button">Got it</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="shop" hidden>
+      <div class="panel wide">
+        <div class="panel-head"><button class="btn ghost" id="shop-back" type="button">← Back</button><h2>Harbour shop</h2><div class="pill coin small"><span class="coin-ico"></span><b id="shop-coins">0</b></div></div>
+        <div class="shop-grid" id="shop-grid"></div>
+        <button class="btn primary" id="shop-cast" type="button">Cast</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="dex" hidden>
+      <div class="panel wide">
+        <div class="panel-head"><button class="btn ghost" id="dex-back" type="button">← Back</button><h2>Fishdex</h2><span class="dex-count" id="dex-count"></span></div>
+        <div id="dex-list"></div>
+      </div>
+    </section>
+
+    <section class="overlay" id="haul" hidden>
+      <div class="panel">
+        <h2 id="haul-title">Your haul</h2>
+        <ul class="haul-list" id="haul-list"></ul>
+        <div class="haul-total" id="haul-total"></div>
+        <p class="tag" id="haul-note"></p>
+        <button class="btn primary" id="haul-cast" type="button">Cast again</button>
+        <button class="btn" id="haul-shop" type="button">Shop</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="paused" hidden>
+      <div class="panel">
+        <h2>Paused</h2>
+        <button class="btn primary" id="resume" type="button">Resume</button>
+        <button class="btn" id="quit" type="button">Cut the line (lose this catch)</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="confirm" hidden>
+      <div class="panel">
+        <h2>Reset everything?</h2>
+        <p class="tag">Coins, upgrades and your Fishdex will be wiped. This can't be undone.</p>
+        <button class="btn danger" id="confirm-yes" type="button">Yes, start over</button>
+        <button class="btn" id="confirm-no" type="button">Keep my progress</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

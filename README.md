@@ -1,0 +1,99 @@
+# Hookfall
+
+**Drop deep. Dodge everything. Reel up rich.**
+
+A deep-sea fishing upgrade game for the browser, made for short sessions. Your hook sinks through six ocean zones. On the way down you dodge every fish, because touching one turns the hook around. On the way up you grab as many as the hook can hold. Sell the catch, buy upgrades, and go deeper.
+
+**Play it:** https://hookfall.vercel.app
+
+**Status:** Finished v1.0, playable start to finish. Installs as an app (PWA) and plays offline.
+
+All rights reserved; source is public to read.
+
+![The boat at dusk](docs/dock.png)
+
+| On a phone | In the dark |
+| --- | --- |
+| ![Phone, shallow water](docs/phone.png) | ![Ember Vents at 700 m](docs/deep.png) |
+
+## How to play in 30 seconds
+
+1. **Cast.** The hook sinks on its own. Steer it left and right by dragging, moving the mouse, or with ← → / A D.
+2. **Dodge on the way down.** Touch anything and the hook turns around early. Press **Reel up** (or Space) to turn around whenever you like.
+3. **Grab on the way up.** Touch as many fish as you can until the hook is full. Then it zooms to the surface.
+4. **Watch for jellies.** They have angry little faces. On the way up, a jelly stings and knocks your last catch off the hook.
+5. **Sell and upgrade** at the harbour shop. Then cast again.
+
+Keys: Space or Enter casts, Space or ↑ reels up, ← → steer, S opens the shop, P or Esc pauses.
+
+## What's in it
+
+- **Six depth zones**, each with its own water colour, canyon walls, decorations and fish: Sunlit Shallows (0 m), Kelp Cathedral (60 m), Twilight Shelf (150 m), Midnight Trench (300 m), Ember Vents (500 m) and Hadal Rift (800–1200 m).
+- **24 species to collect** in the Fishdex: 3 regular fish and 1 **legendary** per zone. Legendaries are big, fast and rare, and are worth 25 to 50 times a normal fish. Each zone also has a jelly to avoid.
+- **The dark.** Below about 150 m the water gets darker. Without a lantern you only see a small circle around the hook. Deep fish glow, so you can still spot them.
+- **Treasure chests** sink deeper in the water. They're worth more the deeper they sit, and golden chests are worth 4 times as much.
+- **Eight upgrades:**
+  - Line depth (50 m to 1200 m)
+  - Hook size (3 to 26 catches)
+  - Reel speed (up to ×2.5)
+  - Boat (five boats, with up to +60% sale price)
+  - Bubble shield (it pops instead of a bump or a sting)
+  - Lure magnet (longer reach)
+  - Deep lantern (lights up the dark)
+  - Sonar (arrows point to chests and legendaries)
+- **Saves on your device** (localStorage): coins, upgrades, Fishdex and records. There's a reset button on the title screen.
+
+## Run it locally
+
+```
+npm install
+npm run dev        # http://127.0.0.1:5461
+npm test           # engine tests (vitest)
+npm run build      # production build in dist/
+```
+
+To build for a sub-path, such as the Foundry Arcade hub at `/play/hookfall/`, use `BASE_PATH=/play/hookfall/ npm run build` or `npx vite build --base=/play/hookfall/`. On Git Bash, set `MSYS_NO_PATHCONV=1` first so the path isn't rewritten. The service worker uses paths relative to its own scope, so the same build works at `/` or under any base path.
+
+## How it's built
+
+- Vite and TypeScript, drawing on a 2D canvas. There are no runtime dependencies.
+- `src/engine.ts` runs one cast (spawning, the drop, collisions, the reel, the haul). It's pure logic with a seeded RNG, so tests can drive it.
+- `src/data.ts` holds the zones, species and upgrade tables.
+- `src/render.ts` draws everything with canvas paths: the dusk sky, the boat and fisher, the canyon walls, all 30 creatures, glow and lantern light, and effects. There are no image files apart from the app icon.
+- `src/audio.ts` makes all the music and sound effects in code with Web Audio. The music is an original marimba-and-pad groove. It drops into a minor key and gets a low drone as you go deeper.
+- `build/pwa-plugin.ts` writes a service worker that precaches every built file, so the game plays offline.
+
+## Verification
+
+- **Engine tests (13, vitest):**
+  - Every zone has 3 fish, 1 jelly and 1 legendary, and deeper zones are always worth more.
+  - The upgrade tables line up and get more expensive.
+  - Casts always end back at the surface, and an empty ocean lets the hook reach the full line length.
+  - Touching a fish turns the hook, and a shield absorbs the bump.
+  - Catches stop at hook capacity, a jelly knocks a catch off, and the boat bonus is applied.
+  - A steering bot finishes full-depth casts with every upgrade maxed.
+  - Legendaries and chests show up over 200 seeded casts.
+- **Headless browser checks (Playwright):**
+  - Desktop at 1280×800 and phone at 375×740: title, how-to, a cast, haul, shop and Fishdex.
+  - A full 1200 m dive through all six zones, with and without the lantern.
+  - No console errors, and no sideways scroll at 375 px.
+- **Agent play-test:** an AI agent (Claude Sonnet) played the live site in a real browser. Its findings were fixed before release (see the commit history).
+- **Not tested:** real phones and tablets, how sound balances on real speakers, real kids playing it, and long-term balance past the point where everything is maxed out.
+
+## Known limitations
+
+- Balance is tuned by hand and by simulation, not by real players yet. A bot that dodges well and buys the cheapest upgrade maxes everything in 60 casts, about 18 minutes (`npx vite-node scripts/balance.ts`). Real players will take longer.
+- There's no cloud save, so clearing site data wipes your progress.
+- In the deepest zones without a lantern, the game is very dark on purpose.
+
+## Story
+
+Zach built Hookfall as part of a one-night batch of original browser games for his portfolio and his Foundry Arcade hub. The brief was a short-session fishing upgrade game, the kind where every cast earns you something. It needed its own name, art and zones, and had to work for 11 to 13 year olds on a phone or a laptop.
+
+## AI assistance and Zach's role
+
+An AI coding agent (Claude, in Claude Code) wrote the code, art, music and tests. Zach set the brief and the standards: the core loop, the upgrade list, the treasure and legendaries, the depth zones, who it's for, the visual style (dark, cinematic and rounded, never blocky) and the publishing rules. An AI play-tester checked the live build, and its findings were fixed before release.
+
+## Attribution
+
+No third-party assets. All art is drawn in code, and all music and sound are made in code.

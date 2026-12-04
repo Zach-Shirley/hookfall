@@ -1,0 +1,255 @@
+// One cast: the hook drops (dodge everything), turns, then reels up (grab everything).
+// Pure logic with a seeded RNG so tests can drive it without a DOM.
+import { PPM, W, SPECIES, ZONES, zoneAt, value, type Levels, type Species } from './data';
+
+export function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface Fish {
+  sp: Species;
+  x: number;
+  y: number;
+  baseY: number;
+  dir: 1 | -1;
+  speed: number;
+  scale: number;
+  phase: number;
+  caught: boolean;
+  calm: number; // seconds the hook ignores this fish (after a shield pop or a sting)
+  flee: number; // seconds of panic speed
+}
+export interface Chest { x: number; y: number; value: number; gold: boolean; caught: boolean; phase: number }
+export type Catch = { kind: 'fish'; sp: Species; fish: Fish } | { kind: 'chest'; chest: Chest };
+export type Phase = 'drop' | 'turn' | 'reel' | 'done';
+export type EvType = 'bump' | 'shield' | 'bottom' | 'catch' | 'legend' | 'chest' | 'sting' | 'lost' | 'full' | 'zone' | 'turn';
+export interface Ev { type: EvType; x: number; y: number; text?: string; sp?: Species }
+
+export interface HaulLine { name: string; count: number; each: number; total: number; legendary?: boolean; chest?: boolean; id?: string }
+export interface Haul { lines: HaulLine[]; base: number; bonus: number; total: number; deepest: number; fishCount: number; legends: string[]; chests: number }
+
+const HEIGHT: Record<Species['shape'], number> = { fish: 0.34, round: 0.78, eel: 0.16, ray: 0.62, angler: 0.62, squid: 0.4, shark: 0.28, jelly: 0.95 };
+export const DROP_SPEED = 300;
+export const REEL_SPEED = 330;
+export const STEER = 420;
+export const HOOK_R = 9;
+
+export class Cast {
+  rand: () => number;
+  phase: Phase = 'drop';
+  t = 0;
+  hook = { x: W / 2, y: 0 };
+  maxY: number;
+  cap: number;
+  reel: number;
+  shields: number;
+  magnet: number;
+  boat: number;
+  fish: Fish[] = [];
+  chests: Chest[] = [];
+  caught: Catch[] = [];
+  events: Ev[] = [];
+  deepest = 0;
+  turnT = 0;
+  stun = 0;
+  lastZone = 0;
+  bottomed = false;
+
+  constructor(public lv: Levels, seed: number) {
+    this.rand = rng(seed);
+    this.maxY = value(lv, 'line') * PPM;
+    this.cap = value(lv, 'cap');
+    this.reel = value(lv, 'reel');
+    this.shields = value(lv, 'shield');
+    this.magnet = value(lv, 'magnet');
+    this.boat = value(lv, 'boat');
+    this.spawn();
+  }
+
+  private pick(zone: number) {
+    const pool = SPECIES.filter(s => s.zone === zone && s.weight > 0);
+    let r = this.rand() * pool.reduce((a, s) => a + s.weight, 0);
+    for (const s of pool) { r -= s.weight; if (r <= 0) return s; }
+    return pool[0];
+  }
+
+  private add(sp: Species, x: number, y: number, dir: 1 | -1) {
+    const scale = sp.legendary ? 1 : 0.88 + this.rand() * 0.24;
+    this.fish.push({ sp, x, y, baseY: y, dir, speed: sp.speed * (0.8 + this.rand() * 0.4), scale, phase: this.rand() * 6.28, caught: false, calm: 0, flee: 0 });
+  }
+
+  private spawn() {
+    const r = this.rand;
+    const bottom = this.maxY + 160;
+    let y = 16 * PPM;
+    while (y < bottom) {
+      const z = zoneAt(y / PPM);
+      const sp = this.pick(z);
+      const dir = r() < 0.5 ? 1 : -1;
+      const x = -40 + r() * (W + 80);
+      const n = sp.school ? 1 + Math.floor(r() * sp.school) : 1;
+      for (let i = 0; i < n; i++) this.add(sp, x - dir * i * 30 + (r() - 0.5) * 10, y + (r() - 0.5) * 26, dir);
+      y += (96 - z * 5) * (0.75 + r() * 0.5) + (n - 1) * 10;
+    }
+    // legendaries: a chance for each zone the line reaches into
+    const maxM = this.maxY / PPM;
+    ZONES.forEach((zone, zi) => {
+      const lo = Math.max(zone.from, 20), hi = Math.min(zone.to, maxM - 4);
+      if (hi <= lo) return;
+      const reach = (hi - lo) / (zone.to - Math.max(zone.from, 20));
+      if (r() < 0.16 * reach + 0.04) {
+        const sp = SPECIES.find(s => s.zone === zi && s.legendary)!;
+        this.add(sp, r() * W, (lo + r() * (hi - lo)) * PPM, r() < 0.5 ? 1 : -1);
+      }
+    });
+    // treasure
+    const chests = r() < 0.42 ? (r() < 0.22 ? 2 : 1) : 0;
+    for (let i = 0; i < chests; i++) {
+      const cy = Math.max(15 * PPM, this.maxY * 0.4) + r() * (this.maxY * 0.6 - 12);
+      const gold = r() < 0.12;
+      const m = cy / PPM;
+      this.chests.push({ x: 40 + r() * (W - 80), y: Math.min(cy, this.maxY - 12), value: Math.round((30 + m * 3.2) * (0.8 + r() * 0.6) * (gold ? 4 : 1)), gold, caught: false, phase: r() * 6 });
+    }
+  }
+
+  get full() { return this.caught.length >= this.cap; }
+  get depthM() { return Math.max(0, this.hook.y / PPM); }
+  get shieldsMax() { return value(this.lv, 'shield'); }
+
+  requestReel() { if (this.phase === 'drop') this.turn('turn'); }
+
+  private turn(why: 'bump' | 'bottom' | 'turn') {
+    this.phase = 'turn';
+    this.turnT = 0.45;
+    if (why === 'bottom') { this.bottomed = true; this.events.push({ type: 'bottom', x: this.hook.x, y: this.hook.y }); }
+    else this.events.push({ type: why, x: this.hook.x, y: this.hook.y });
+  }
+
+  private hits(f: Fish, extra: number) {
+    const half = (f.sp.len * f.scale) / 2;
+    const hh = half * HEIGHT[f.sp.shape];
+    const dx = (this.hook.x - f.x) / (half + HOOK_R + extra);
+    const dy = (this.hook.y - f.y) / (hh + HOOK_R + extra);
+    return dx * dx + dy * dy < 1;
+  }
+
+  /** steerX: world x the player points at (or null); keyDir: -1/0/1 */
+  update(dt: number, steerX: number | null, keyDir: number) {
+    if (this.phase === 'done') return;
+    this.t += dt;
+    // fish swim
+    for (const f of this.fish) {
+      if (f.caught) continue;
+      f.calm = Math.max(0, f.calm - dt);
+      f.flee = Math.max(0, f.flee - dt);
+      const sp = f.speed * (f.flee > 0 ? 3 : 1);
+      f.x += f.dir * sp * dt;
+      f.phase += dt * (f.sp.shape === 'jelly' ? 1.6 : 3);
+      f.y = f.baseY + Math.sin(f.phase * 0.5) * (f.sp.shape === 'jelly' ? 10 : 4);
+      if (f.sp.legendary) {
+        if ((f.x < 10 && f.dir < 0) || (f.x > W - 10 && f.dir > 0)) f.dir = (-f.dir) as 1 | -1;
+      } else if (f.x < -90) f.x = W + 90; else if (f.x > W + 90) f.x = -90;
+    }
+    for (const c of this.chests) c.phase += dt;
+
+    // steer
+    const stunMul = this.stun > 0 ? 0.35 : 1;
+    this.stun = Math.max(0, this.stun - dt);
+    const maxStep = 900 * dt;
+    if (steerX != null) this.hook.x += Math.max(-maxStep, Math.min(maxStep, (steerX - this.hook.x) * Math.min(1, dt * 14)));
+    else this.hook.x += keyDir * STEER * dt;
+    this.hook.x = Math.max(HOOK_R, Math.min(W - HOOK_R, this.hook.x));
+
+    const z = zoneAt(this.depthM);
+    if (z !== this.lastZone) {
+      if (z > this.lastZone && this.phase === 'drop') this.events.push({ type: 'zone', x: this.hook.x, y: this.hook.y, text: ZONES[z].name });
+      this.lastZone = z;
+    }
+
+    if (this.phase === 'drop') {
+      this.hook.y += DROP_SPEED * this.reel * dt;
+      this.deepest = Math.max(this.deepest, this.hook.y);
+      for (const f of this.fish) {
+        if (f.caught || f.calm > 0 || !this.hits(f, 0)) continue;
+        if (this.shields > 0) {
+          this.shields--;
+          f.calm = 1.5; f.flee = 1.2; f.dir = this.hook.x < f.x ? 1 : -1;
+          this.events.push({ type: 'shield', x: this.hook.x, y: this.hook.y });
+        } else {
+          f.flee = 0.8;
+          this.turn('bump');
+          return;
+        }
+      }
+      if (this.hook.y >= this.maxY) { this.hook.y = this.maxY; this.turn('bottom'); }
+    } else if (this.phase === 'turn') {
+      this.turnT -= dt;
+      if (this.turnT <= 0) this.phase = 'reel';
+    } else if (this.phase === 'reel') {
+      const speed = REEL_SPEED * this.reel * (this.full ? 2.2 : 1) * stunMul;
+      this.hook.y -= speed * dt;
+      if (!this.full) {
+        for (const f of this.fish) {
+          if (f.caught || f.calm > 0 || !this.hits(f, f.sp.hazard ? 0 : this.magnet)) continue;
+          if (f.sp.hazard) {
+            f.calm = 1.5;
+            if (this.shields > 0) { this.shields--; f.flee = 1; this.events.push({ type: 'shield', x: this.hook.x, y: this.hook.y }); continue; }
+            this.stun = 0.6;
+            this.events.push({ type: 'sting', x: this.hook.x, y: this.hook.y });
+            const lost = this.caught.pop();
+            if (lost) {
+              if (lost.kind === 'fish') { lost.fish.caught = false; lost.fish.calm = 3; lost.fish.flee = 2; lost.fish.baseY = this.hook.y + 30; lost.fish.x = this.hook.x; }
+              else { lost.chest.caught = false; lost.chest.y = this.hook.y + 40; }
+              this.events.push({ type: 'lost', x: this.hook.x, y: this.hook.y, text: lost.kind === 'fish' ? lost.sp.name : 'Chest' });
+            }
+            continue;
+          }
+          f.caught = true;
+          this.caught.push({ kind: 'fish', sp: f.sp, fish: f });
+          this.events.push({ type: f.sp.legendary ? 'legend' : 'catch', x: f.x, y: f.y, sp: f.sp, text: `+${f.sp.value}` });
+          if (this.full) { this.events.push({ type: 'full', x: this.hook.x, y: this.hook.y }); break; }
+        }
+        for (const c of this.chests) {
+          if (this.full || c.caught) continue;
+          const dx = this.hook.x - c.x, dy = this.hook.y - c.y, rr = 22 + HOOK_R + this.magnet;
+          if (dx * dx + dy * dy < rr * rr) {
+            c.caught = true;
+            this.caught.push({ kind: 'chest', chest: c });
+            this.events.push({ type: 'chest', x: c.x, y: c.y, text: `+${c.value}` });
+            if (this.full) this.events.push({ type: 'full', x: this.hook.x, y: this.hook.y });
+          }
+        }
+      }
+      if (this.hook.y <= 0) { this.hook.y = 0; this.phase = 'done'; }
+    }
+  }
+
+  haul(): Haul {
+    const map = new Map<string, HaulLine>();
+    const legends: string[] = [];
+    let chests = 0, fishCount = 0;
+    for (const c of this.caught) {
+      if (c.kind === 'fish') {
+        fishCount++;
+        if (c.sp.legendary) legends.push(c.sp.id);
+        const l = map.get(c.sp.id) || { name: c.sp.name, count: 0, each: c.sp.value, total: 0, legendary: c.sp.legendary, id: c.sp.id };
+        l.count++; l.total += c.sp.value; map.set(c.sp.id, l);
+      } else {
+        chests++;
+        const key = `chest${chests}`;
+        map.set(key, { name: c.chest.gold ? 'Golden chest' : 'Treasure chest', count: 1, each: c.chest.value, total: c.chest.value, chest: true });
+      }
+    }
+    const lines = [...map.values()].sort((a, b) => b.total - a.total);
+    const base = lines.reduce((a, l) => a + l.total, 0);
+    const bonus = Math.round(base * this.boat);
+    return { lines, base, bonus, total: base + bonus, deepest: Math.round(this.deepest / PPM), fishCount, legends, chests };
+  }
+}
