@@ -1,9 +1,9 @@
 import './style.css';
-import { PPM, W, ZONES, DEX, SPECIES, BOSSES, bossDepth, UPGRADES, UPGRADE_BY_ID, BOATS, value, zoneAt, type Species } from './data';
+import { PPM, W, ZONES, SPECIES, BOSSES, OCEANS, OCEAN, DEX_BY_OCEAN, bossDepth, UPGRADES, UPGRADE_BY_ID, BOATS, value, zoneAt, type Species } from './data';
 const lineMaxed = () => save.lv.line >= UPGRADE_BY_ID.line.values.length - 1;
 import { Cast, type Haul } from './engine';
 import { Renderer, drawFish } from './render';
-import { load, persist, buy, nextCost, wipe, fresh, type Save } from './save';
+import { load, persist, buy, nextCost, wipe, fresh, sail, type Save } from './save';
 import * as audio from './audio';
 import { ACHIEVEMENTS, checkAchievements } from './achievements';
 import { today, makeDaily, describe, trackDaily, bumpStreak, streakBonus, liveStreak } from './daily';
@@ -19,10 +19,10 @@ const keys = { left: false, right: false };
 let lastHaul: Haul | null = null;
 let shownCoins = save.coins;
 
-type Screen = 'title' | 'dock' | 'cast' | 'haul' | 'shop' | 'dex' | 'how' | 'paused' | 'confirm';
+type Screen = 'title' | 'dock' | 'cast' | 'haul' | 'shop' | 'dex' | 'how' | 'paused' | 'confirm' | 'voyage';
 let screen: Screen = 'title';
 let returnTo: Screen = 'title';
-const overlays = ['title', 'how', 'shop', 'dex', 'haul', 'paused', 'confirm'];
+const overlays = ['title', 'how', 'shop', 'dex', 'haul', 'paused', 'confirm', 'voyage'];
 
 function show(s: Screen) {
   screen = s;
@@ -39,7 +39,7 @@ function show(s: Screen) {
   if (s === 'shop') renderShop();
   if (s === 'dex') renderDex();
   if (s === 'title') renderTitle();
-  const focus: Partial<Record<Screen, string>> = { title: 'play', how: 'how-close', haul: 'haul-cast', paused: 'resume', confirm: 'confirm-no' };
+  const focus: Partial<Record<Screen, string>> = { title: 'play', how: 'how-close', haul: 'haul-cast', paused: 'resume', confirm: 'confirm-no', voyage: 'voyage-no' };
   const f = focus[s]; if (f) requestAnimationFrame(() => $(f).focus({ preventScroll: true }));
 }
 
@@ -62,12 +62,50 @@ function refreshDock() {
   $('shop-dot').hidden = !anyAffordable();
   const line = value(save.lv, 'line');
   $('dock-info').textContent = `${BOATS[save.lv.boat]} · line ${line} m · hook holds ${value(save.lv, 'cap')}`;
-  R.boatLevel = save.lv.boat; R.rodLevel = save.lv.rod ?? 0;
+  syncBoat();
   renderDaily();
+  renderVoyage();
+}
+function syncBoat() { R.boatLevel = save.lv.boat; R.rodLevel = save.lv.rod ?? 0; R.ocean = OCEAN; }
+// Billionaire Bay unlocks once the Deep Sea line is maxed and its last boss is landed
+const FINAL_BOSS = OCEANS[0].bosses[OCEANS[0].bosses.length - 1];
+const deepLineMaxed = () => (OCEAN === 0 ? save.lv : save.lvStash[0] ?? save.lv).line >= UPGRADE_BY_ID.line.values.length - 1 || save.visited.includes(1);
+const bayUnlocked = () => save.visited.includes(1) || (deepLineMaxed() && !!save.bosses[FINAL_BOSS.id]);
+function renderVoyage() {
+  const b = $('voyage-btn');
+  const showIt = OCEAN === 1 || deepLineMaxed();
+  b.hidden = !showIt;
+  if (!showIt) return;
+  b.classList.toggle('locked', !bayUnlocked());
+  b.innerHTML = OCEAN === 1 ? '⛵ Sail back to the Deep Sea'
+    : bayUnlocked() ? `🛥️ Sail to Billionaire Bay${save.visited.includes(1) ? '' : ' <em>NEW</em>'}`
+    : `🔒 Billionaire Bay · land the ${FINAL_BOSS.name} to unlock`;
+}
+function openVoyage() {
+  if (OCEAN === 0 && !bayUnlocked()) { audio.sfx('deny'); toast(`Land the ${FINAL_BOSS.name} (1500 m) to unlock`); return; }
+  const to = OCEAN === 0 ? 1 : 0, first = !save.visited.includes(to);
+  $('voyage-title').textContent = to === 1 ? (first ? 'Buy a superyacht?' : 'Sail to Billionaire Bay?') : 'Sail back to the Deep Sea?';
+  $('voyage-text').innerHTML = to === 1
+    ? (first
+      ? `You sell everything (all ${fmt(save.coins)} coins) for a superyacht and sail to <b>Billionaire Bay</b>: a richer ocean with new zones, bigger and heavier fish, and 7 new bosses.<br><br>Your upgrades start again from scratch there, but the yacht always sells your catch for <b>+100%</b>. You keep your Fishdex, achievements and records, and you can sail back to the Deep Sea with all its upgrades any time.`
+      : 'Your Billionaire Bay upgrades are waiting on the yacht. Coins come with you.')
+    : 'Your Deep Sea upgrades are waiting for you. Coins come with you.';
+  $('voyage-yes').textContent = to === 1 && first ? 'Buy the yacht and set sail' : 'Set sail';
+  show('voyage');
+}
+function doVoyage() {
+  const to = OCEAN === 0 ? 1 : 0;
+  const first = sail(save, to);
+  shownCoins = save.coins; setCoins(save.coins);
+  syncBoat();
+  audio.sfx('legend');
+  show('dock');
+  banner(OCEANS[to].name, first ? 'Welcome aboard' : 'Set sail');
+  checkAchievements(save); persist(save);
 }
 function ensureDaily() {
   const d = today();
-  if (!save.daily || save.daily.date !== d) { save.daily = makeDaily(d, save.lv); persist(save); }
+  if (!save.daily || save.daily.date !== d || (!save.daily.done && (save.daily.ocean ?? 0) !== OCEAN)) { save.daily = makeDaily(d, save.lv); persist(save); }
   return save.daily;
 }
 function dailyHtml() {
@@ -83,9 +121,9 @@ function dailyHtml() {
 function renderDaily() { const el = $('daily'); el.innerHTML = dailyHtml(); el.classList.toggle('done', !!save.daily?.done); }
 function renderTitle() {
   $('play').textContent = save.casts > 0 ? 'Continue fishing' : 'Start fishing';
-  const found = DEX.filter(s => save.dex[s.id]).length;
+  const dex = shownDex(), found = dex.filter(s => save.dex[s.id]).length;
   $('records').innerHTML = save.casts > 0
-    ? `Deepest ${save.deepest} m · ${fmt(save.earned)} coins earned<br>Fishdex ${found}/${DEX.length} · ${save.casts} casts`
+    ? `Deepest ${save.deepest} m · ${fmt(save.earned)} coins earned<br>Fishdex ${found}/${dex.length} · ${save.casts} casts`
     : 'Progress saves on this device.';
   $('reset-btn').hidden = save.casts === 0;
 }
@@ -94,7 +132,8 @@ function renderTitle() {
 function startCast() {
   audio.unlock();
   if (!save.seenHow) { save.seenHow = true; persist(save); returnTo = 'dock'; show('how'); pendingCast = true; return; }
-  cast = new Cast(save.lv, (Date.now() ^ (save.casts * 2654435761)) >>> 0, Object.keys(save.bosses));
+  // a brand-new player gets 3 casts to learn the basics before the first boss shows up
+  cast = new Cast(save.lv, (Date.now() ^ (save.casts * 2654435761)) >>> 0, Object.keys(save.bosses), save.casts >= 3 || OCEAN > 0);
   cast.hook.x = W / 2 + 54;
   steerX = null;
   R.splash(cast.hook.x);
@@ -150,7 +189,7 @@ function finishCast() {
   const parts = [`Catch ${fmt(h.base)}`];
   if (h.baitBonus) parts.push(`bait +${fmt(h.baitBonus)}`);
   if (h.comboBonus) parts.push(`combo ×${h.bestCombo} +${fmt(h.comboBonus)}`);
-  if (h.bonus) parts.push(`boat bonus +${fmt(h.bonus)}`);
+  if (h.bonus) parts.push(`${OCEAN ? 'yacht' : 'boat'} bonus +${fmt(h.bonus)}`);
   $('haul-total').innerHTML = `${parts.length > 1 ? parts.join(' · ') : 'Sold at the harbour'}<b id="haul-num">+0</b>`;
   countUp($('haul-num'), h.total);
   const achBox = $('haul-ach'); achBox.innerHTML = '';
@@ -211,7 +250,7 @@ function handleEvents() {
       case 'sting': audio.sfx('sting'); R.flash('#ff4d6d'); R.shake = 10; R.ring(e.x, e.y, '#ff4d6d', 36); break;
       case 'lost': R.text(e.x, e.y + 20, `${e.text} got away!`, '#ff8aa0', 15); toast(`Stung! ${e.text} got away`); break;
       case 'combo': R.text(e.x, e.y, e.text!, '#5ff2e0', 16); R.ring(cast.hook.x, cast.hook.y, '#5ff2e0', 24); break;
-      case 'full': audio.sfx('full'); toast('Hook full! Zooming up'); break;
+      case 'full': audio.sfx('full'); toast('Hook full! Zipping up'); $('hint').style.opacity = '0'; break;
       case 'zone': { audio.sfx('zone'); const zi = ZONES.findIndex(z => z.name === e.text); banner(e.text!, `${ZONES[zi].from} m`); break; }
     }
   }
@@ -248,6 +287,7 @@ function newCheck(sp: Species) {
 // ---------- shop ----------
 function renderShop() {
   $('shop-coins').textContent = fmt(save.coins);
+  $('shop-title').textContent = OCEAN ? 'Yacht shop' : 'Harbour shop';
   const grid = $('shop-grid'); grid.innerHTML = '';
   for (const u of UPGRADES) {
     const lvl = save.lv[u.id], max = u.values.length - 1, cost = nextCost(save, u.id);
@@ -268,7 +308,7 @@ function renderShop() {
     b.setAttribute('aria-label', cost == null ? `${u.name} maxed` : `Buy ${u.name} for ${cost} coins`);
     b.onclick = () => {
       if (buy(save, u.id)) {
-        audio.sfx('buy'); setCoins(save.coins); shownCoins = save.coins; R.boatLevel = save.lv.boat; R.rodLevel = save.lv.rod ?? 0;
+        audio.sfx('buy'); setCoins(save.coins); shownCoins = save.coins; syncBoat();
         if (u.id === 'boat') toast(`New boat: ${BOATS[save.lv.boat]}!`);
         if (u.id === 'rod') toast(`New rod: ${UPGRADE_BY_ID.rod.label(value(save.lv, 'rod'), save.lv.rod)}`);
         renderShop();
@@ -294,7 +334,7 @@ function setTab(t: 'dex' | 'log') {
 function renderLog() {
   const s = save.stats;
   const rec = [
-    ['Bosses', `${Object.keys(save.bosses).length}/${BOSSES.length}`], ['Deepest', `${save.deepest} m`], ['Fish caught', fmt(s.fish)], ['Legendaries', fmt(s.legends)],
+    ['Bosses', `${BOSSES.filter(b => save.bosses[b.id]).length}/${BOSSES.length}${OCEAN ? ' (Bay)' : ''}`], ['Deepest', `${save.deepest} m`], ['Fish caught', fmt(s.fish)], ['Legendaries', fmt(s.legends)],
     ['Chests', fmt(save.chests)], ['Best haul', fmt(s.bestHaul)], ['Best combo', `×${s.bestCombo}`], ['Coins earned', fmt(save.earned)],
   ];
   const done = ACHIEVEMENTS.filter(a => save.ach.includes(a.id)).length;
@@ -310,13 +350,26 @@ function renderLog() {
 }
 
 // ---------- fishdex ----------
+/** the species the Fishdex shows: the Deep Sea, plus the Bay once you've sailed there */
+function shownDex() { return DEX_BY_OCEAN.filter((_, oi) => oi === 0 || save.visited.includes(oi)).flat(); }
 function renderDex() {
   setTab(dexTab);
-  const found = DEX.filter(s => save.dex[s.id]).length;
-  $('dex-count').textContent = `${found}/${DEX.length} found`;
+  const dex = shownDex(), found = dex.filter(s => save.dex[s.id]).length;
+  $('dex-count').textContent = `${found}/${dex.length} found`;
   const list = $('dex-list'); list.innerHTML = '';
-  ZONES.forEach((z, zi) => {
-    const species = [...DEX.filter(s => s.zone === zi), BOSSES[zi]];
+  const order = OCEAN === 1 ? [1, 0] : [0, 1];
+  for (const oi of order) {
+    const ocean = OCEANS[oi];
+    if (oi > 0 && !save.visited.includes(oi)) {
+      const h = document.createElement('div'); h.className = 'dex-ocean locked';
+      h.innerHTML = `🔒 ${ocean.name} · max your line and land the ${FINAL_BOSS.name} to sail there`;
+      list.appendChild(h); continue;
+    }
+    const oh = document.createElement('div'); oh.className = 'dex-ocean';
+    oh.textContent = oi ? `🛥️ ${ocean.name}` : '🌊 Deep Sea';
+    list.appendChild(oh);
+  ocean.zones.forEach((z, zi) => {
+    const species = [...DEX_BY_OCEAN[oi].filter(s => s.zone === zi), ocean.bosses[zi]];
     const got = species.filter(s => save.dex[s.id]).length;
     const h = document.createElement('div'); h.className = 'dex-zone';
     h.innerHTML = `<span>${z.name} · ${z.from}–${z.to} m</span><span>${got}/${species.length}</span>`;
@@ -331,14 +384,15 @@ function renderDex() {
       card.appendChild(c);
       const info = document.createElement('div');
       info.innerHTML = n
-        ? `<b>${sp.boss ? '👑 ' : sp.legendary ? '★ ' : ''}${sp.name}</b><br><span>${fmt(sp.value)} coins · ${sp.boss ? 'landed' : 'caught'} ${n}</span><p>${sp.blurb}</p>`
-        : sp.boss ? `<b>👑 Boss</b><br><span>Guards ${Math.round(bossDepth(zi))} m · win the tap fight to land it</span>`
+        ? `<b>${sp.boss ? '👑 ' : sp.legendary ? '★ ' : ''}${sp.name}</b><br><span>${fmt(sp.value)} coins${sp.heavy ? ' · heavy' : ''} · ${sp.boss ? 'landed' : 'caught'} ${n}</span><p>${sp.blurb}</p>`
+        : sp.boss ? `<b>👑 Boss</b><br><span>Guards ${Math.round(Math.min(1590, z.from + (z.to - z.from) * 0.7))} m · win the tap fight to land it</span>`
         : `<b>${sp.legendary ? '★ ???' : '???'}</b><br><span>${sp.legendary ? 'Legendary · very rare' : 'Not caught yet'}</span>`;
       card.appendChild(info);
       grid.appendChild(card);
     }
     list.appendChild(grid);
   });
+  }
 }
 function paintDexFish(c: HTMLCanvasElement, sp: Species, known: boolean) {
   const ctx = c.getContext('2d')!;
@@ -364,7 +418,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'Enter' && screen === 'haul' && document.activeElement === $('haul-cast')) { e.preventDefault(); show('dock'); startCast(); }
   else if (k === 'Escape' || k === 'p' || k === 'P') {
     if (screen === 'cast') pause(); else if (screen === 'paused') resume();
-    else if (k === 'Escape' && (screen === 'shop' || screen === 'dex')) show('dock');
+    else if (k === 'Escape' && (screen === 'shop' || screen === 'dex' || screen === 'voyage')) show('dock');
     else if (k === 'Escape' && screen === 'how') closeHow();
   } else if ((k === 's' || k === 'S') && screen === 'dock') show('shop');
   else return;
@@ -406,7 +460,10 @@ $('quit').onclick = () => { cast = null; paused = false; audio.setDepth(0); toas
 $('menu-btn').onclick = () => show('title');
 $('reset-btn').onclick = () => show('confirm');
 $('confirm-no').onclick = () => show('title');
-$('confirm-yes').onclick = () => { wipe(); save = fresh(); persist(save); shownCoins = 0; setCoins(0); R.boatLevel = 0; R.rodLevel = 0; show('title'); };
+$('confirm-yes').onclick = () => { wipe(); save = fresh(); persist(save); shownCoins = 0; setCoins(0); syncBoat(); show('title'); };
+$('voyage-btn').onclick = () => { audio.sfx('click'); openVoyage(); };
+$('voyage-yes').onclick = doVoyage;
+$('voyage-no').onclick = () => show('dock');
 function syncToggles() {
   const p = audio.getPrefs();
   $('music-btn').setAttribute('aria-pressed', String(p.music));
@@ -426,7 +483,7 @@ function frame(now: number) {
     handleEvents();
     $('depth').textContent = String(Math.round(cast.depthM));
     $<HTMLElement>('depth-bar').style.width = `${Math.min(100, (cast.hook.y / cast.maxY) * 100)}%`;
-    $('catch').textContent = `${cast.caught.length}/${cast.cap}`;
+    $('catch').textContent = `${cast.used}/${cast.cap}`;
     $('shields').textContent = String(cast.shields);
     audio.setDepth(cast.depthM);
     if (cast.phase === 'drop') tips(cast);
@@ -442,7 +499,7 @@ function frame(now: number) {
   R.draw(cast, paused ? 0 : dt, { lantern: value(save.lv, 'lantern'), sonar: value(save.lv, 'sonar'), dockBob: !cast });
   requestAnimationFrame(frame);
 }
-R.boatLevel = save.lv.boat; R.rodLevel = save.lv.rod ?? 0;
+syncBoat();
 setCoins(save.coins);
 show('title');
 requestAnimationFrame(frame);

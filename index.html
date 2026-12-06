@@ -31,6 +31,7 @@
     <div class="dock" id="dock" hidden>
       <div class="daily" id="daily"></div>
       <p class="dock-info" id="dock-info"></p>
+      <button class="btn voyage" id="voyage-btn" type="button" hidden></button>
       <div class="dock-row">
         <button class="btn side" id="dex-btn" type="button">📖<span>Collection</span></button>
         <button class="btn primary cast" id="cast-btn" type="button">Cast<small>Space</small></button>
@@ -68,11 +69,12 @@
         <ol class="how">
           <li><b>Cast.</b> Your hook sinks on its own. Steer it left and right by dragging, moving the mouse, or with ← → / A D.</li>
           <li><b>On the way down, dodge.</b> Touch anything and the hook turns around early. Avoid fish to sink deeper. Press <b>Reel up</b> or Space to turn around whenever you like.</li>
-          <li><b>On the way up, grab.</b> Now touch as many fish as you can, until the hook is full. Treasure chests are worth a lot.</li>
+          <li><b>On the way up, grab.</b> Now touch as many fish as you can. When the hook is full it zips straight to the surface. Treasure chests are worth a lot.</li>
           <li><b>Watch out for jellies</b> (the little angry faces). On the way up they sting and knock a catch off your hook.</li>
-          <li><b>Sell and upgrade.</b> Everything sells when you surface. Buy a longer line, a bigger hook, a faster reel, a better boat and perks like the lantern for the dark zones.</li>
+          <li><b>Sell and upgrade.</b> Everything sells when you surface. Buy a longer line, a bigger hook, a slimmer rod, a better boat, and a lantern: below 150 m it's pitch black without one.</li>
           <li><b>Boss fish</b> (with crowns) guard each zone. Dodge them on the way down. Touch one on the way up and a fight starts: <b>tap fast</b> (or press Space) to fill the bar before time runs out.</li>
           <li>Seven zones get darker and richer the deeper you go. Each zone hides a rare <b>legendary</b> fish. Fill your Fishdex, and do the <b>daily challenge</b> to build a streak.</li>
+          <li><b>Billionaire Bay.</b> Max your line and land the Tidelord Colossus to buy a superyacht and sail to a second, richer ocean full of heavy fish (a heavy fish takes two spaces on the hook).</li>
         </ol>
         <button class="btn primary sticky" id="how-close" type="button">Got it</button>
       </div>
@@ -80,7 +82,7 @@
 
     <section class="overlay" id="shop" hidden>
       <div class="panel wide">
-        <div class="panel-head"><button class="btn ghost" id="shop-back" type="button">← Back</button><h2>Harbour shop</h2><div class="pill coin small"><span class="coin-ico"></span><b id="shop-coins">0</b></div></div>
+        <div class="panel-head"><button class="btn ghost" id="shop-back" type="button">← Back</button><h2 id="shop-title">Shop</h2><div class="pill coin small"><span class="coin-ico"></span><b id="shop-coins">0</b></div></div>
         <div class="shop-grid" id="shop-grid"></div>
         <button class="btn primary sticky" id="shop-cast" type="button">Cast</button>
       </div>
@@ -115,6 +117,15 @@
         <h2>Paused</h2>
         <button class="btn primary" id="resume" type="button">Resume</button>
         <button class="btn" id="quit" type="button">Cut the line (lose this catch)</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="voyage" hidden>
+      <div class="panel">
+        <h2 id="voyage-title">Sail to Billionaire Bay?</h2>
+        <p class="tag" id="voyage-text"></p>
+        <button class="btn primary" id="voyage-yes" type="button">Set sail</button>
+        <button class="btn" id="voyage-no" type="button">Not yet</button>
       </div>
     </section>
 

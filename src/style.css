@@ -69,7 +69,7 @@ html, body { margin: 0; height: 100%; background: #12040e; overflow: hidden; tou
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65), 0 0 70px rgba(255, 77, 109, 0.16); }
 .panel.wide { width: min(100%, 640px); }
 .panel-head { display: flex; align-items: center; gap: 10px; }
-.panel-head h2 { flex: 1; }
+.panel-head h2 { flex: 1; white-space: nowrap; }
 .logo-wrap { position: relative; display: flex; justify-content: center; }
 .logo { margin: 0; text-align: center; font-size: clamp(40px, 11.5vw, 58px); font-weight: 900; letter-spacing: -0.01em; line-height: 1.05;
   background: linear-gradient(180deg, #ffffff, #ffd6dc 55%, #ff8aa0); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 18px rgba(255, 77, 109, 0.45)); }
@@ -207,4 +207,24 @@ html, body { margin: 0; height: 100%; background: #12040e; overflow: hidden; tou
   .btn { padding: 9px 14px; min-height: 40px; }
   .dock-info { display: none; }
   .daily { padding: 7px 12px; gap: 4px; }
+  /* short screens: the haul and voyage panels go wide, with their two buttons side by side */
+  #haul .panel, #voyage .panel { width: min(100%, 640px); display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+  #haul .panel > *, #voyage .panel > * { grid-column: 1 / -1; }
+  #haul .panel > .btn, #voyage .panel > .btn { grid-column: auto; }
+  #voyage .tag { font-size: 13px; margin: 0; }
+  .haul-list { max-height: 30vh; }
+}
+
+/* ---------- pass 5: second ocean, voyage, bigger HUD on desktop ---------- */
+.btn.voyage { pointer-events: auto; width: min(100%, 360px); padding: 10px 16px; font-size: 14px; font-weight: 800; border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 209, 102, 0.28), rgba(95, 242, 224, 0.22)); border: 1px solid rgba(255, 209, 102, 0.6); color: #fff; }
+.btn.voyage em { font-style: normal; font-size: 10px; font-weight: 900; color: #2a0614; background: var(--gold); border-radius: 6px; padding: 2px 5px; margin-left: 4px; vertical-align: 2px; }
+.btn.voyage.locked { background: rgba(20, 8, 24, 0.6); border: 1px dashed rgba(255, 255, 255, 0.25); color: var(--muted); font-weight: 700; font-size: 13px; }
+.dex-ocean { margin: 18px 0 2px; padding: 8px 12px; border-radius: 14px; font-weight: 900; font-size: 15px; background: rgba(255, 209, 102, 0.12); border: 1px solid rgba(255, 209, 102, 0.35); }
+.dex-ocean:first-child { margin-top: 2px; }
+.dex-ocean.locked { font-weight: 700; font-size: 13px; color: var(--muted); background: rgba(255, 255, 255, 0.04); border: 1px dashed rgba(255, 255, 255, 0.2); }
+@media (min-width: 900px) and (min-height: 600px) {
+  .hud { gap: 10px; }
+  .hud .pill { font-size: 20px; padding: 10px 18px; }
+  .hud .pill .bar { width: 90px; }
 }

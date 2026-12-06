@@ -1,6 +1,6 @@
 // One cast: the hook drops (dodge everything), turns, then reels up (grab everything).
 // Pure logic with a seeded RNG so tests can drive it without a DOM.
-import { PPM, W, SPECIES, ZONES, BOSSES, bossDepth, zoneAt, value, type Levels, type Species } from './data';
+import { PPM, W, SPECIES, ZONES, BOSSES, OCEANS, OCEAN, bossDepth, zoneAt, value, slots, type Levels, type Species } from './data';
 
 export function rng(seed: number) {
   let a = seed >>> 0;
@@ -39,6 +39,7 @@ export interface Haul { lines: HaulLine[]; base: number; baitBonus: number; comb
 const HEIGHT: Record<Species['shape'], number> = { fish: 0.34, round: 0.78, eel: 0.16, ray: 0.62, angler: 0.62, squid: 0.4, shark: 0.28, jelly: 0.95 };
 export const DROP_SPEED = 300;
 export const REEL_SPEED = 330;
+export const ZIP_TIME = 2;
 export const STEER = 540;
 export const HOOK_R = 9;
 
@@ -49,7 +50,6 @@ export class Cast {
   hook = { x: W / 2, y: 0 };
   maxY: number;
   cap: number;
-  reel: number;
   shields: number;
   magnet: number;
   boat: number;
@@ -78,16 +78,17 @@ export class Cast {
   /** names of bosses that won their fight this cast */
   escaped: string[] = [];
   fight: { f: Fish; need: number; got: number; time: number; max: number } | null = null;
+  /** a full hook zips to the surface in ZIP_TIME seconds, from wherever it filled up */
+  zip: { from: number; t: number } | null = null;
 
-  constructor(public lv: Levels, seed: number, public defeated: string[] = []) {
+  constructor(public lv: Levels, seed: number, public defeated: string[] = [], private bossesOn = true) {
     this.rand = rng(seed);
     this.maxY = value(lv, 'line') * PPM;
     this.cap = value(lv, 'cap');
-    this.reel = value(lv, 'reel');
     this.rod = value(lv, 'rod') ?? 1;
     this.shields = value(lv, 'shield');
     this.magnet = value(lv, 'magnet');
-    this.boat = value(lv, 'boat');
+    this.boat = value(lv, 'boat') + OCEANS[OCEAN].yacht; // the Bay's yacht always adds its own bonus
     this.bait = value(lv, 'bait') ?? 0;
     this.luck = value(lv, 'charm') ?? 0;
     this.spawn();
@@ -138,7 +139,7 @@ export class Cast {
     const cands = ZONES.map((_, zi) => zi).filter(zi => bossDepth(zi) + 3 <= maxM);
     const fresh = cands.filter(zi => !this.defeated.includes(BOSSES[zi].id));
     const pickBoss: number[] = [];
-    if (fresh.length) pickBoss.push(Math.max(...fresh));
+    if (fresh.length && this.bossesOn) pickBoss.push(Math.max(...fresh));
     for (const zi of cands) if (!pickBoss.includes(zi) && this.defeated.includes(BOSSES[zi].id) && r() < 0.25 + this.luck * 0.05 && pickBoss.length < 2) pickBoss.push(zi);
     for (const zi of pickBoss) this.add(BOSSES[zi], 60 + r() * (W - 120), bossDepth(zi) * PPM, r() < 0.5 ? 1 : -1);
     // treasure
@@ -147,11 +148,15 @@ export class Cast {
       const cy = Math.max(15 * PPM, this.maxY * 0.4) + r() * (this.maxY * 0.6 - 12);
       const gold = r() < 0.12 + this.luck * 0.05;
       const m = cy / PPM;
-      this.chests.push({ x: 40 + r() * (W - 80), y: Math.min(cy, this.maxY - 12), value: Math.round((30 + m * 3.2) * (0.8 + r() * 0.6) * (gold ? 4 : 1)), gold, caught: false, phase: r() * 6 });
+      this.chests.push({ x: 40 + r() * (W - 80), y: Math.min(cy, this.maxY - 12), value: Math.round((30 + m * 3.2) * (0.8 + r() * 0.6) * (gold ? 4 : 1) * OCEANS[OCEAN].chestMul), gold, caught: false, phase: r() * 6 });
     }
   }
 
-  get full() { return this.caught.length >= this.cap; }
+  /** hook spaces used: heavy fish take two */
+  get used() { return this.caught.reduce((a, c) => a + (c.kind === 'fish' ? slots(c.sp) : 1), 0); }
+  get full() { return this.used >= this.cap; }
+  /** bosses you have already landed come back sometimes; they get no warning and don't slow the fall */
+  beaten(f: Fish) { return !!f.sp.boss && this.defeated.includes(f.sp.id); }
   get depthM() { return Math.max(0, this.hook.y / PPM); }
   get shieldsMax() { return value(this.lv, 'shield'); }
 
@@ -194,9 +199,9 @@ export class Cast {
       f.phase += dt * (f.sp.shape === 'jelly' ? 1.6 : 3);
       f.y = f.baseY + Math.sin(f.phase * 0.5) * (f.sp.shape === 'jelly' ? 10 : 4);
       // a boss above the reeling hook hunts the bait: it swims over to the line
-      if (f.sp.boss && this.phase === 'reel' && !this.full && f.calm <= 0 && f.y < this.hook.y && this.hook.y - f.y < 360) {
+      if (f.sp.boss && this.phase === 'reel' && !this.zip && !this.full && f.calm <= 0 && f.y < this.hook.y && this.hook.y - f.y < 360) {
         const dx = this.hook.x - f.x;
-        f.x += Math.sign(dx) * Math.min(Math.abs(dx), Math.max(240, REEL_SPEED * this.reel) * dt);
+        f.x += Math.sign(dx) * Math.min(Math.abs(dx), Math.max(240, REEL_SPEED) * dt);
         f.dir = dx < 0 ? -1 : 1;
       }
       if (f.sp.legendary || f.sp.boss) {
@@ -222,7 +227,7 @@ export class Cast {
 
     // warn when a boss is coming up below the hook
     if (this.phase === 'drop') for (const f of this.fish) {
-      if (f.sp.boss && !f.caught && !this.bossWarned.has(f) && f.y > this.hook.y && f.y - this.hook.y < 520) {
+      if (f.sp.boss && !f.caught && !this.beaten(f) && !this.bossWarned.has(f) && f.y > this.hook.y && f.y - this.hook.y < 520) {
         this.bossWarned.add(f);
         this.events.push({ type: 'boss', x: f.x, y: f.y, sp: f.sp, text: f.sp.name });
       }
@@ -230,7 +235,7 @@ export class Cast {
 
     if (this.phase === 'drop') {
       // free fall: nothing close below the hook, so it speeds up; fish ahead, so it slows back down
-      const clear = !this.fish.some(f => !f.caught && f.calm <= 0 && f.y > this.hook.y - 20 && f.y - this.hook.y < 200 && Math.abs(f.x - this.hook.x) < f.sp.len * f.scale * 0.5 + 40);
+      const clear = !this.fish.some(f => !f.caught && f.calm <= 0 && !this.beaten(f) && f.y > this.hook.y - 20 && f.y - this.hook.y < 200 && Math.abs(f.x - this.hook.x) < f.sp.len * f.scale * 0.5 + 40);
       this.fall += ((clear ? 2.8 : 1) - this.fall) * Math.min(1, dt * (clear ? 2.2 : 6));
       this.hook.y = Math.min(this.maxY, this.hook.y + DROP_SPEED * this.fall * dt);
       this.deepest = Math.max(this.deepest, this.hook.y);
@@ -271,10 +276,17 @@ export class Cast {
         this.escaped.push(f.sp.name);
         this.events.push({ type: 'escape', x: f.x, y: f.y, sp: f.sp, text: f.sp.name });
       }
+    } else if (this.phase === 'reel' && this.zip) {
+      // hook full: a quick eased ride to the surface, no more catching
+      const z = this.zip;
+      z.t = Math.min(ZIP_TIME, z.t + dt);
+      const k = z.t / ZIP_TIME, e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      this.hook.y = z.from * (1 - e);
+      if (z.t >= ZIP_TIME) { this.hook.y = 0; this.phase = 'done'; }
     } else if (this.phase === 'reel') {
-      const speed = REEL_SPEED * this.reel * (this.full ? 2.2 : 1) * stunMul;
-      this.hook.y -= speed * dt;
-      if (!this.full) {
+      if (this.full) { this.zip = { from: this.hook.y, t: 0 }; return; }
+      this.hook.y -= REEL_SPEED * stunMul * dt;
+      {
         for (const f of this.fish) {
           if (f.caught || f.calm > 0 || !this.hits(f, f.sp.hazard ? 0 : this.magnet + (f.sp.boss ? 16 : 0))) continue;
           if (f.sp.hazard) {

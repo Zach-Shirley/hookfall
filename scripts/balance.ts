@@ -2,7 +2,7 @@
 // upgrade it can afford. Prints how many casts it takes to max everything.
 // Run: npx vite-node scripts/balance.ts
 import { Cast } from '../src/engine';
-import { UPGRADES, W, PPM, type Levels } from '../src/data';
+import { UPGRADES, W, PPM, OCEANS, setOcean, type Levels } from '../src/data';
 
 function steer(c: Cast) {
   const hx = c.hook.x;
@@ -14,7 +14,7 @@ function steer(c: Cast) {
       const x = 15 + (i * (W - 30)) / 14;
       let score = -Math.abs(x - hx) * 0.3;
       for (const f of ahead) {
-        const fx = f.x + f.dir * f.speed * ((f.y - c.hook.y) / (300 * c.reel));
+        const fx = f.x + f.dir * f.speed * ((f.y - c.hook.y) / 300);
         const d = Math.abs(fx - x);
         if (d < f.sp.len * f.scale * 0.7 + 14) score -= 400 / (1 + (f.y - c.hook.y) / 40);
       }
@@ -27,6 +27,9 @@ function steer(c: Cast) {
   return chest ? chest.x : t ? t.x : null;
 }
 
+for (let ocean = 0; ocean < OCEANS.length; ocean++) {
+setOcean(ocean);
+const mul = OCEANS[ocean].costMul;
 const lv = Object.fromEntries(UPGRADES.map(u => [u.id, 0])) as Levels;
 let coins = 0, casts = 0, seconds = 0;
 const defeated: string[] = [];
@@ -44,7 +47,7 @@ while (casts < 400) {
   // buy cheapest affordable, repeatedly
   for (;;) {
     let pick: (typeof UPGRADES)[number] | null = null, cost = Infinity;
-    for (const u of UPGRADES) { const l = lv[u.id]; if (l + 1 < u.values.length && u.costs[l + 1] < cost) { cost = u.costs[l + 1]; pick = u; } }
+    for (const u of UPGRADES) { const l = lv[u.id]; if (l + 1 < u.values.length && u.costs[l + 1] * mul < cost) { cost = u.costs[l + 1] * mul; pick = u; } }
     if (!pick || cost > coins) break;
     coins -= cost; lv[pick.id]++;
     if (pick.id === 'line') milestones.push(`cast ${casts}: line ${pick.values[lv.line]} m (reached ${Math.round(c.deepest / PPM)} m)`);
@@ -54,3 +57,4 @@ while (casts < 400) {
 console.log(milestones.join('\n'));
 console.log(`bosses beaten: ${defeated.length}`);
 console.log(`casts to max: ${casts}, about ${Math.round(seconds / 60)} min of play`);
+}

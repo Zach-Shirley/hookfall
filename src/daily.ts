@@ -1,10 +1,10 @@
 // Daily challenge: one goal per calendar day, picked from the date so everyone gets the same kind of
 // task, and scaled to how far this player has upgraded. Finishing on consecutive days grows a streak.
-import { ZONES, SPECIES, value, zoneAt, type Levels } from './data';
+import { ZONES, SPECIES, OCEAN, value, zoneAt, type Levels } from './data';
 import { rng, type Cast, type Haul } from './engine';
 
 export type DailyKind = 'zoneFish' | 'haul' | 'combo' | 'chests' | 'boss' | 'bottom' | 'legend';
-export interface Daily { date: string; kind: DailyKind; target: number; zone: number; progress: number; done: boolean; reward: number }
+export interface Daily { date: string; kind: DailyKind; target: number; zone: number; progress: number; done: boolean; reward: number; ocean?: number }
 export interface Streak { last: string; count: number }
 
 export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -34,7 +34,7 @@ export function makeDaily(date: string, lv: Levels): Daily {
     case 'legend': target = 1; break;
   }
   const reward = nice(Math.max(60, zoneVal * cap * 0.9));
-  return { date, kind, target, zone, progress: 0, done: false, reward };
+  return { date, kind, target, zone, progress: 0, done: false, reward, ocean: OCEAN };
 }
 
 export function describe(d: Daily) {

@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { Cast } from '../src/engine';
-import { PPM, SPECIES, UPGRADES, ZONES, DEX, zoneAt, type Levels } from '../src/data';
+import { Cast, ZIP_TIME } from '../src/engine';
+import { PPM, SPECIES, UPGRADES, ZONES, DEX_BY_OCEAN, OCEANS, setOcean, zoneAt, type Levels } from '../src/data';
+const DEX = DEX_BY_OCEAN[0];
 
-const lv = (o: Partial<Levels> = {}): Levels => ({ line: 0, cap: 0, reel: 0, boat: 0, shield: 0, magnet: 0, lantern: 0, sonar: 0, bait: 0, charm: 0, rod: 0, ...o });
+const lv = (o: Partial<Levels> = {}): Levels => ({ line: 0, cap: 0, boat: 0, shield: 0, magnet: 0, lantern: 0, sonar: 0, bait: 0, charm: 0, rod: 0, ...o });
 const maxLv = (): Levels => Object.fromEntries(UPGRADES.map(u => [u.id, u.values.length - 1])) as Levels;
 
 function run(c: Cast, steer: (c: Cast) => number | null = () => null, maxT = 120) {
@@ -233,10 +234,6 @@ describe('pass 3: bosses and daily', () => {
 });
 
 describe("Zach's play-test changes", () => {
-  it('reel speed does not change the drop', () => {
-    const t = (reel: number) => { const c = new Cast(lv({ line: 3, reel }), 4); c.fish = []; c.chests = []; let n = 0; while (c.phase === 'drop') { c.update(1 / 60, null, 0); n++; } return n; };
-    expect(t(8)).toBe(t(0));
-  });
   it('one fish can only pop one bubble (immunity after a pop)', () => {
     const c = new Cast(lv({ line: 6, shield: 3 }), 7);
     const sp = SPECIES.find(s => s.id === 'mossback')!;
@@ -263,6 +260,91 @@ describe("Zach's play-test changes", () => {
     };
     expect(near(0)).toBeLessThan(65);
     expect(near(5)).toBe(410);
+  });
+});
+
+describe('pass 5: zip, lantern, Billionaire Bay', () => {
+  it('reel speed is gone, and a full hook zips to the surface in 2 seconds from wherever it filled', () => {
+    expect(UPGRADES.some(u => (u.id as string) === 'reel')).toBe(false);
+    const c = new Cast(lv({ line: 6 }), 3);
+    const sp = SPECIES.find(s => s.id === 'stripeling')!;
+    c.chests = [];
+    c.fish = [0, 1, 2].map(i => ({ sp, x: W2(), y: (300 - i * 10) * PPM, baseY: (300 - i * 10) * PPM, dir: 1 as const, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0, hp: 1 }));
+    c.hook.x = 30;
+    let t = 0, fullAt = -1;
+    while (c.phase !== 'done' && t < 60) { c.update(1 / 60, c.phase === 'drop' ? 30 : W2(), 0); t += 1 / 60; if (fullAt < 0 && c.zip) fullAt = t; }
+    expect(c.caught).toHaveLength(3);
+    expect(fullAt).toBeGreaterThan(0);
+    expect(t - fullAt).toBeGreaterThan(ZIP_TIME - 0.1);
+    expect(t - fullAt).toBeLessThan(ZIP_TIME + 0.1);
+  });
+  it('the lucky charm has 5 levels to buy', () => {
+    expect(UPGRADES.find(u => u.id === 'charm')!.values).toHaveLength(6);
+  });
+  it('beaten bosses get no warning and do not slow the fall', () => {
+    const boss = OCEANS[0].bosses[2];
+    const mk = (defeated: string[]) => {
+      const c = new Cast(lv({ line: 8 }), 5, defeated);
+      c.chests = [];
+      c.fish = [{ sp: boss, x: 380, y: 240 * PPM, baseY: 240 * PPM, dir: 1, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0, hp: 4 }];
+      c.hook.x = 30;
+      while (c.phase === 'drop' && c.hook.y < 230 * PPM) c.update(1 / 60, 30, 0);
+      return c;
+    };
+    expect(mk([]).bossWarned.size).toBe(1);
+    expect(mk([boss.id]).bossWarned.size).toBe(0);
+  });
+  it('Billionaire Bay: a full second ocean with richer fish and heavy fish taking two spaces', () => {
+    const bay = OCEANS[1];
+    expect(bay.zones).toHaveLength(7);
+    expect(bay.bosses).toHaveLength(7);
+    expect(DEX_BY_OCEAN[1]).toHaveLength(35);
+    const ids = OCEANS.flatMap(o => [...o.species, ...o.bosses].map(s => s.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    bay.zones.forEach((_, zi) => {
+      const deep = OCEANS[0].species.filter(s => s.zone === zi && !s.hazard && !s.legendary);
+      const rich = bay.species.filter(s => s.zone === zi && !s.hazard && !s.legendary);
+      expect(Math.min(...rich.map(s => s.value))).toBeGreaterThan(Math.max(...deep.map(s => s.value)));
+      expect(rich.some(s => s.heavy)).toBe(true);
+    });
+    setOcean(1);
+    try {
+      const c = new Cast(lv({ line: 4, cap: 1 }), 9); // hook holds 4
+      expect(c.boat).toBe(1); // the yacht's +100%
+      const heavy = bay.species.find(s => s.heavy && s.zone === 0)!;
+      c.chests = [];
+      c.fish = [0, 1, 2].map(i => ({ sp: heavy, x: W2(), y: (100 - i * 15) * PPM, baseY: (100 - i * 15) * PPM, dir: 1 as const, speed: 0, scale: 1, phase: 0, caught: false, calm: 0, flee: 0, hp: 1 }));
+      c.hook.x = 30;
+      run(c, cc => (cc.phase === 'drop' ? 30 : W2()));
+      expect(c.caught).toHaveLength(2); // two heavy fish fill a 4-space hook
+      const h = c.haul();
+      expect(h.base).toBe(heavy.value * 2);
+      expect(h.total).toBe((h.base + h.comboBonus) * 2);
+    } finally { setOcean(0); }
+  });
+  it('sailing: the first trip sells everything, each ocean keeps its own upgrades', async () => {
+    const { fresh, sail, nextCost } = await import('../src/save');
+    const s = fresh(); s.coins = 5000; s.lv.line = 13; s.lv.cap = 7;
+    expect(sail(s, 1)).toBe(true);
+    expect(s.coins).toBe(0);
+    expect(s.lv.line).toBe(0);
+    expect(nextCost(s, 'line')).toBe(UPGRADES[0].costs[1] * 24);
+    s.coins = 900; s.lv.cap = 2;
+    expect(sail(s, 0)).toBe(false);
+    expect(s.coins).toBe(900);
+    expect(s.lv.line).toBe(13); expect(s.lv.cap).toBe(7);
+    sail(s, 1);
+    expect(s.lv.cap).toBe(2);
+    setOcean(0);
+  });
+  it('old saves get their reel speed coins back', async () => {
+    const { load } = await import('../src/save');
+    const store: Record<string, string> = { 'hookfall.save.v1': JSON.stringify({ coins: 10, lv: { line: 2, reel: 3 } }) };
+    (globalThis as unknown as { localStorage: unknown }).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: () => {}, removeItem: () => {} };
+    const s = load();
+    expect(s.coins).toBe(10 + 40 + 150 + 400);
+    expect(s.lv.line).toBe(2);
+    expect((s.lv as Record<string, number>).reel).toBeUndefined();
   });
 });
 

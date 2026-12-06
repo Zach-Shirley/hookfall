@@ -42,6 +42,8 @@ export class Renderer {
   snow: { x: number; y: number; r: number; p: number }[] = [];
   boatLevel = 0;
   rodLevel = 0;
+  /** 0 Deep Sea, 1 Billionaire Bay: changes the sky and the boat */
+  ocean = 0;
   t = 0;
 
   constructor(public canvas: HTMLCanvasElement) {
@@ -117,15 +119,18 @@ export class Renderer {
 
     // darkness and the lantern
     const midM = Math.max(0, (top + this.VH * 0.5) / PPM);
-    const dark = darkAt(midM);
+    // Without a lantern the deep is nearly pitch black: only a tiny dim circle at the hook, and glowing
+    // fish show as faint smudges. Each lantern level widens a clear, warm circle of light.
+    const lit = opts.lantern > 0;
+    const dark = lit ? darkAt(midM) : Math.min(0.985, darkAt(midM) * 1.05);
     if (dark > 0.01) {
       const hx = (hook.x + this.ox + sx), hy = hook.y - top + sy;
-      const r = opts.lantern > 0 ? opts.lantern : 95;
-      const g = ctx.createRadialGradient(hx, hy, r * 0.35, hx, hy, r);
-      g.addColorStop(0, 'rgba(2,2,10,0)');
+      const r = lit ? opts.lantern : 58;
+      const g = ctx.createRadialGradient(hx, hy, lit ? r * 0.4 : 12, hx, hy, r);
+      g.addColorStop(0, `rgba(2,2,10,${lit ? 0 : dark * 0.35})`);
       g.addColorStop(1, `rgba(2,2,10,${dark})`);
       ctx.fillStyle = g; ctx.fillRect(0, 0, this.VW, this.VH);
-      if (opts.lantern > 0) {
+      if (lit) {
         const warm = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * 0.8);
         warm.addColorStop(0, 'rgba(255,200,120,0.14)'); warm.addColorStop(1, 'rgba(255,200,120,0)');
         ctx.fillStyle = warm; ctx.fillRect(0, 0, this.VW, this.VH);
@@ -136,8 +141,10 @@ export class Renderer {
     ctx.translate(this.ox + sx, -top + sy);
     ctx.globalCompositeOperation = 'lighter';
     if (dark > 0.15 && cast) {
+      ctx.globalAlpha = lit ? 1 : 0.2;
       for (const f of cast.fish) if (!f.caught && f.sp.glow && f.y > top - 120 && f.y < bot + 120) drawFish(ctx, f.sp, f.x, f.y, f.dir, f.phase, f.scale, true);
-      for (const c of cast.chests) if (!c.caught && c.y > top - 40 && c.y < bot + 40) this.glowDot(c.x, c.y, c.gold ? '#ffd34d' : '#ffb35a', 34, 0.35);
+      for (const c of cast.chests) if (!c.caught && c.y > top - 40 && c.y < bot + 40) this.glowDot(c.x, c.y, c.gold ? '#ffd34d' : '#ffb35a', 34, lit ? 0.35 : 0.5);
+      ctx.globalAlpha = 1;
       this.drawWallGlow(top, bot);
     }
     this.glowDot(hook.x, hook.y, '#ffffff', 16, 0.25 + dark * 0.4);
@@ -148,6 +155,7 @@ export class Renderer {
     if (cast) this.drawRuler(top, cast);
     if (cast?.fight) this.drawFight(cast);
     if (cast && opts.sonar > 0) this.drawSonar(cast, top, bot, opts.sonar);
+    if (cast && cast.phase !== 'done') this.drawReadout(cast);
     this.drawVignette();
     // full-screen flashes
     for (const f of this.fx) if (f.kind === 'flash') { ctx.fillStyle = rgba(f.color, 0.35 * (1 - f.t / f.life)); ctx.fillRect(0, 0, this.VW, this.VH); }
@@ -168,7 +176,9 @@ export class Renderer {
     const { ctx } = this;
     const L = -this.ox - 10, R = W + this.ox + 10;
     const g = ctx.createLinearGradient(0, top, 0, 0);
-    g.addColorStop(0, '#0c0414'); g.addColorStop(0.45, '#2c0a24'); g.addColorStop(0.8, '#8a1f36'); g.addColorStop(1, '#ff7a4a');
+    const bay = this.ocean === 1;
+    if (bay) { g.addColorStop(0, '#0a1430'); g.addColorStop(0.45, '#23408a'); g.addColorStop(0.8, '#d88a5a'); g.addColorStop(1, '#ffd890'); }
+    else { g.addColorStop(0, '#0c0414'); g.addColorStop(0.45, '#2c0a24'); g.addColorStop(0.8, '#8a1f36'); g.addColorStop(1, '#ff7a4a'); }
     ctx.fillStyle = g; ctx.fillRect(L, top, R - L, -top);
     // stars
     for (let i = 0; i < 60; i++) {
@@ -179,18 +189,18 @@ export class Renderer {
     // setting sun
     const sx = W * 0.22, sy = -18;
     const halo = ctx.createRadialGradient(sx, sy, 10, sx, sy, 260);
-    halo.addColorStop(0, 'rgba(255,170,110,0.55)'); halo.addColorStop(1, 'rgba(255,90,80,0)');
+    halo.addColorStop(0, bay ? 'rgba(255,225,140,0.6)' : 'rgba(255,170,110,0.55)'); halo.addColorStop(1, bay ? 'rgba(255,200,90,0)' : 'rgba(255,90,80,0)');
     ctx.fillStyle = halo; ctx.fillRect(L, top, R - L, -top);
     const sun = ctx.createLinearGradient(0, sy - 46, 0, sy + 46);
-    sun.addColorStop(0, '#ffe2a8'); sun.addColorStop(1, '#ff6a4a');
+    sun.addColorStop(0, bay ? '#fff6d0' : '#ffe2a8'); sun.addColorStop(1, bay ? '#ffc04a' : '#ff6a4a');
     ctx.fillStyle = sun; ctx.beginPath(); ctx.arc(sx, sy, 46, 0, TAU); ctx.fill();
     // far islands
-    ctx.fillStyle = '#1c0716';
+    ctx.fillStyle = bay ? '#141c3a' : '#1c0716';
     ctx.beginPath(); ctx.moveTo(L, 0);
     for (let x = L; x <= R; x += 20) ctx.lineTo(x, -8 - Math.max(0, noise(x / 140 + 3) - 0.45) * 90);
     ctx.lineTo(R, 0); ctx.closePath(); ctx.fill();
     // clouds
-    ctx.fillStyle = 'rgba(255,130,120,0.12)';
+    ctx.fillStyle = bay ? 'rgba(255,240,220,0.16)' : 'rgba(255,130,120,0.12)';
     for (let i = 0; i < 6; i++) {
       const cx = L + ((hash(i + 40) * (R - L) + this.t * 6 * (0.5 + hash(i))) % (R - L + 200)) - 100, cy = top * (0.25 + hash(i + 3) * 0.35);
       rr(ctx, cx, cy, 90 + hash(i + 8) * 120, 10 + hash(i + 2) * 8, 10); ctx.fill();
@@ -476,11 +486,18 @@ export class Renderer {
 
   private drawBoat() {
     const { ctx } = this;
-    const lvl = this.boatLevel;
+    const bay = this.ocean === 1;
+    const lvl = bay ? 4 : this.boatLevel; // in the Bay you're always on the superyacht
     const bx = W / 2, by = Math.sin(this.t * 1.3) * 2;
     ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.sin(this.t * 1.1) * 0.025);
-    const len = [70, 82, 96, 108, 122, 134][lvl];
-    const hullCols = [['#7a4a2a', '#3e2414'], ['#d8584a', '#7a1e24'], ['#2a6f8a', '#123a4e'], ['#2a2440', '#120e22'], ['#f2efe8', '#8a8a96'], ['#1e3a5a', '#0a1428']][lvl];
+    const len = bay ? 140 + this.boatLevel * 5 : [70, 82, 96, 108, 122, 134][lvl];
+    const hullCols = bay ? ['#fffaf0', '#b8964a'] : [['#7a4a2a', '#3e2414'], ['#d8584a', '#7a1e24'], ['#2a6f8a', '#123a4e'], ['#2a2440', '#120e22'], ['#f2efe8', '#8a8a96'], ['#1e3a5a', '#0a1428']][lvl];
+    if (bay) {
+      // upper deck and a gold stripe: the superyacht
+      ctx.fillStyle = '#f4f0e6'; rr(ctx, -len * 0.4, -44, len * 0.5, 16, 7); ctx.fill();
+      ctx.fillStyle = '#2a3a5a'; rr(ctx, -len * 0.36, -40, len * 0.42, 6, 3); ctx.fill();
+      ctx.fillStyle = '#ffd34d'; rr(ctx, -len * 0.05, -54, 4, 12, 2); ctx.fill();
+    }
     // reflection
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0, 6, len * 0.55, 6, 0, 0, TAU); ctx.fill();
     // cabin for bigger boats
@@ -502,7 +519,7 @@ export class Renderer {
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(-len / 2, -12); ctx.lineTo(len / 2 + 6, -14);
     ctx.quadraticCurveTo(len / 2, 6, len / 2 - 14, 8); ctx.lineTo(-len / 2 + 10, 8); ctx.quadraticCurveTo(-len / 2 - 2, 4, -len / 2, -12); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.18)'; rr(ctx, -len / 2, -13, len + 6, 3, 2); ctx.fill();
+    ctx.fillStyle = bay ? '#ffd34d' : 'rgba(255,255,255,0.18)'; rr(ctx, -len / 2, bay ? -4 : -13, len + 6, 3, 2); ctx.fill();
     // stern lantern
     ctx.fillStyle = '#3a2a20'; ctx.fillRect(-len / 2 + 4, -30, 2, 18);
     ctx.fillStyle = '#ffcf6a'; ctx.beginPath(); ctx.arc(-len / 2 + 5, -32, 4, 0, TAU); ctx.fill();
@@ -642,28 +659,64 @@ export class Renderer {
 
   private drawSonar(cast: Cast, top: number, bot: number, level: number) {
     const { ctx } = this;
-    const targets: { x: number; y: number; icon: string; color: string }[] = [];
-    for (const c of cast.chests) if (!c.caught) targets.push({ x: c.x, y: c.y, icon: '◆', color: '#ffd166' });
-    if (level >= 2) for (const f of cast.fish) if (!f.caught && f.sp.legendary) targets.push({ x: f.x, y: f.y, icon: '★', color: '#ff9aff' });
-    for (const f of cast.fish) if (!f.caught && f.sp.boss) targets.push({ x: f.x, y: f.y, icon: '♛', color: '#ff4d6d' });
-    ctx.font = '800 14px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center';
-    for (const tg of targets) {
-      if (tg.y > top + 30 && tg.y < bot - 30) continue;
-      const above = tg.y <= top + 30;
-      const x = Math.max(24, Math.min(this.VW - 24, tg.x + this.ox));
-      const y = above ? 64 : this.VH - 110;
-      const d = Math.round(Math.abs(tg.y - cast.hook.y) / PPM);
-      const pulse = 0.6 + 0.4 * Math.sin(this.t * 5);
-      ctx.fillStyle = rgba(tg.color, 0.28 * pulse); ctx.beginPath(); ctx.arc(x, y, 21, 0, TAU); ctx.fill();
-      ctx.strokeStyle = rgba(tg.color, 0.9); ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = tg.color;
-      ctx.beginPath();
-      if (above) { ctx.moveTo(x, y - 32); ctx.lineTo(x - 9, y - 22); ctx.lineTo(x + 9, y - 22); }
-      else { ctx.moveTo(x, y + 32); ctx.lineTo(x - 9, y + 22); ctx.lineTo(x + 9, y + 22); }
-      ctx.fill();
-      ctx.fillText(tg.icon, x, y - 2);
-      ctx.fillStyle = '#ffffff'; ctx.font = '800 11px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.fillText(`${d}m`, x, y + 12); ctx.font = '800 14px ui-rounded, "Segoe UI", system-ui, sans-serif';
+    type T = { x: number; y: number; icon: string; color: string; worth: number };
+    const targets: T[] = [];
+    for (const c of cast.chests) if (!c.caught) targets.push({ x: c.x, y: c.y, icon: '◆', color: c.gold ? '#ffd34d' : '#ffb35a', worth: c.value });
+    if (level >= 2) for (const f of cast.fish) if (!f.caught && f.sp.legendary) targets.push({ x: f.x, y: f.y, icon: '★', color: '#ff9aff', worth: f.sp.value });
+    for (const f of cast.fish) if (!f.caught && f.sp.boss && !cast.beaten(f)) targets.push({ x: f.x, y: f.y, icon: '♛', color: '#ff4d6d', worth: f.sp.value });
+    // Off-screen markers sit in a row at the top or bottom edge. Only the 3 most valuable show on each
+    // edge, spread apart so they never overlap, each with the depth it sits at.
+    for (const above of [true, false]) {
+      const group = targets.filter(t => (above ? t.y < top + 30 : t.y > bot - 30)).sort((a, b) => b.worth - a.worth).slice(0, 3);
+      group.sort((a, b) => a.x - b.x);
+      const gap = 60, minX = 28, maxX = this.VW - 28;
+      const xs = group.map(t => Math.max(minX, Math.min(maxX, t.x + this.ox)));
+      for (let i = 1; i < xs.length; i++) xs[i] = Math.max(xs[i], xs[i - 1] + gap);
+      const over = xs.length ? xs[xs.length - 1] - maxX : 0;
+      if (over > 0) for (let i = 0; i < xs.length; i++) xs[i] -= over;
+      group.forEach((tg, i) => {
+        const x = xs[i], y = above ? 112 : this.VH - 178; // clear of the top bar, and of the hint and reel button
+        const pulse = 0.6 + 0.4 * Math.sin(this.t * 5 + i);
+        ctx.fillStyle = 'rgba(8,4,18,0.6)'; ctx.beginPath(); ctx.arc(x, y, 24, 0, TAU); ctx.fill();
+        ctx.fillStyle = rgba(tg.color, 0.25 * pulse); ctx.fill();
+        ctx.strokeStyle = rgba(tg.color, 0.95); ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = tg.color;
+        ctx.beginPath();
+        if (above) { ctx.moveTo(x, y - 34); ctx.lineTo(x - 9, y - 25); ctx.lineTo(x + 9, y - 25); }
+        else { ctx.moveTo(x, y + 34); ctx.lineTo(x - 9, y + 25); ctx.lineTo(x + 9, y + 25); }
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.font = '800 15px ui-rounded, "Segoe UI", system-ui, sans-serif'; ctx.fillText(tg.icon, x, y - 3);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 11px ui-rounded, "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(`${Math.round(tg.y / PPM)} m`, x, y + 13);
+      });
     }
+  }
+
+  /** catch count and depth right beside the hook, so you never have to look away from it */
+  private drawReadout(cast: Cast) {
+    const { ctx } = this;
+    const big = this.VW > 640; // desktop and wide screens get a larger readout
+    const hx = cast.hook.x + this.ox, hy = cast.hook.y - this.camY;
+    const used = cast.used, cap = cast.cap;
+    const fs = big ? 22 : 15, fs2 = big ? 14 : 11;
+    const t1 = `🐟 ${used}/${cap}`, t2 = `${Math.round(cast.depthM)} m`;
+    ctx.font = `900 ${fs}px ui-rounded, "Segoe UI", system-ui, sans-serif`;
+    const w = Math.max(ctx.measureText(t1).width, 40) + (big ? 26 : 18), h = fs + fs2 + (big ? 16 : 11);
+    // sit on the side away from a nearby boss, otherwise on the roomier side of the column
+    const boss = cast.fish.find(f => f.sp.boss && !f.caught && Math.abs(f.y - cast.hook.y) < 160);
+    const right = boss ? boss.x < cast.hook.x : cast.hook.x < W * 0.6;
+    const x = right ? hx + (big ? 36 : 28) : hx - (big ? 36 : 28) - w;
+    const y = Math.max(60, Math.min(this.VH - 150, hy - h / 2 - 6));
+    ctx.globalAlpha = cast.fight ? 0.35 : 1;
+    ctx.fillStyle = 'rgba(10,4,20,0.62)'; rr(ctx, x, y, w, h, 12); ctx.fill();
+    const col = used >= cap ? '#ff8aa0' : used >= cap - 1 ? '#ffd166' : '#ffffff';
+    ctx.strokeStyle = used >= cap - 1 ? rgba(used >= cap ? '#ff4d6d' : '#ffd166', 0.7) : 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.fillStyle = col;
+    ctx.fillText(t1, x + w / 2, y + fs + (big ? 4 : 2));
+    ctx.font = `800 ${fs2}px ui-rounded, "Segoe UI", system-ui, sans-serif`; ctx.fillStyle = '#9fe8ff';
+    ctx.fillText(t2, x + w / 2, y + fs + fs2 + (big ? 9 : 6));
+    ctx.globalAlpha = 1;
   }
 
   private drawVignette() {
